@@ -212,6 +212,12 @@ h1{font-size:29px;font-weight:700}h2{font-size:21px;font-weight:600}
 #s0-splash .sp-loader{position:absolute;bottom:62px;left:50%;transform:translateX(-50%);width:132px;height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;opacity:0;animation:spTag .6s ease 1.2s forwards}
 #s0-splash .sp-loader i{position:absolute;left:-42%;top:0;height:100%;width:42%;border-radius:3px;background:linear-gradient(90deg,transparent,#6E8BFF,#2FD9E6,transparent);animation:spLoad 1.5s ease-in-out infinite}
 @keyframes spLoad{0%{left:-42%}100%{left:100%}}
+#s0-splash .sp-actions{position:absolute;left:0;right:0;bottom:52px;padding:0 32px;z-index:8;display:flex;flex-direction:column;align-items:center;gap:13px;opacity:0;animation:spTag .75s ease 1.35s forwards}
+#s0-splash .sp-cta{width:100%;max-width:320px;padding:16px 20px;border:none;border-radius:16px;font-family:var(--disp);font-weight:700;font-size:16px;color:#04121c;cursor:pointer;background:linear-gradient(120deg,#6fe9f2,#2fd9e6);box-shadow:0 14px 34px -10px rgba(47,217,230,.6);display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .15s,filter .2s}
+#s0-splash .sp-cta:active{transform:scale(.97)}
+#s0-splash .sp-cta svg{transition:transform .2s}
+.app[dir="rtl"] #s0-splash .sp-cta svg{transform:scaleX(-1)}
+#s0-splash .sp-hint{font-size:11.5px;color:#8496bd;font-family:var(--body);text-align:center;letter-spacing:.01em}
 @media (prefers-reduced-motion: reduce){
   #s0-splash *{animation-duration:.001s!important;animation-iteration-count:1!important}
   #s0-splash .sp-chart polyline,#s0-splash .sp-emblem .em-arrow{stroke-dashoffset:0}
@@ -323,6 +329,80 @@ h1{font-size:29px;font-weight:700}h2{font-size:21px;font-weight:600}
 #app.tsz-lg .pad,#app.tsz-lg .about-scroll,#app.tsz-lg .chat{zoom:1.12}
 #app.reduce-motion *,#app.reduce-motion *::before,#app.reduce-motion *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 
+/* ===================== INCLUSIVE FINANCIAL EDUCATION AI ===================== */
+/* Choose Your Learning Style screen */
+#s-learnstyle{background:radial-gradient(130% 90% at 50% -10%,rgba(47,217,230,.12),#0b1020 46%,#070b14 100%)}
+.ls-scroll{position:relative;z-index:2;height:100%;overflow-y:auto;padding:52px 20px 32px;display:flex;flex-direction:column}
+.ls-back-wrap{position:absolute;top:14px;inset-inline-start:14px;z-index:6}
+.ls-head{text-align:center;margin-bottom:18px}
+.ls-badge{display:inline-flex;align-items:center;gap:6px;font-family:var(--disp);font-weight:700;font-size:10.5px;letter-spacing:.06em;color:#6fe9f2;background:rgba(47,217,230,.1);border:1px solid rgba(47,217,230,.32);padding:5px 12px;border-radius:999px;text-transform:uppercase}
+.ls-title{font-family:var(--disp);font-weight:800;font-size:25px;line-height:1.15;margin:14px 0 8px;color:var(--tx)}
+.ls-sub{font-size:13px;line-height:1.55;color:var(--tx2);max-width:320px;margin:0 auto}
+.ls-cards{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.ls-card{display:flex;align-items:flex-start;gap:13px;padding:15px 15px;border-radius:18px;cursor:pointer;background:rgba(18,26,48,.5);border:1.5px solid rgba(140,170,240,.16);box-shadow:0 16px 40px -26px rgba(0,0,0,.8);backdrop-filter:blur(14px);transition:transform .16s,border-color .2s,box-shadow .2s,background .2s;position:relative}
+.ls-card:active{transform:scale(.985)}
+.ls-card.sel{border-color:rgba(47,217,230,.75);background:rgba(20,40,58,.62);box-shadow:0 20px 46px -22px rgba(47,217,230,.4),inset 0 0 0 1px rgba(47,217,230,.18)}
+.ls-ic{width:50px;height:50px;flex-shrink:0;border-radius:15px;display:grid;place-items:center;font-size:24px;border:1px solid rgba(255,255,255,.08)}
+.ls-body{flex:1;min-width:0}
+.ls-ct{font-family:var(--disp);font-weight:700;font-size:16px;color:var(--tx)}
+.ls-cd{font-size:12px;color:var(--tx2);line-height:1.45;margin-top:2px}
+.ls-feats{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.ls-feat{font-size:10px;font-weight:600;color:#a9bce0;background:rgba(120,150,220,.12);border:1px solid rgba(120,150,220,.2);border-radius:999px;padding:3px 8px}
+.ls-card.sel .ls-feat{color:#bff0f6;background:rgba(47,217,230,.12);border-color:rgba(47,217,230,.3)}
+.ls-check{width:26px;height:26px;flex-shrink:0;border-radius:999px;display:grid;place-items:center;background:transparent;border:1.5px solid rgba(140,170,240,.35);transition:background .2s,border-color .2s;align-self:center}
+.ls-check svg{width:15px;height:15px;opacity:0;transition:opacity .2s}
+.ls-card.sel .ls-check{background:linear-gradient(135deg,#6fe9f2,#2fd9e6);border-color:transparent}
+.ls-card.sel .ls-check svg{opacity:1}
+.ls-continue{margin-top:20px}
+.app[dir="rtl"] .ls-back svg{transform:scaleX(-1)}
+
+/* ---- Learning mode indicator pill (shown in-app on active non-standard modes) ---- */
+.mode-pill{display:none;align-items:center;gap:5px;font-family:var(--disp);font-weight:700;font-size:10px;letter-spacing:.03em;padding:4px 9px;border-radius:999px;border:1px solid rgba(47,217,230,.4);background:rgba(47,217,230,.12);color:#8ff0f7}
+#app.mode-vision .mode-pill,#app.mode-hearing .mode-pill,#app.mode-easy .mode-pill{display:inline-flex}
+
+/* ---- default visibility of mode-scoped helpers ---- */
+.tts-btn{display:none}
+.caption-only{display:none}
+.easy-only{display:none}
+
+/* ================= VISION ASSIST: larger, higher contrast, audio-first ================= */
+#app.mode-vision{--tx:#ffffff;--tx2:#dde8fb;--tx3:#c2d0ec}
+#app.mode-vision .pad,#app.mode-vision .about-scroll,#app.mode-vision .chat,#app.mode-vision .ls-scroll{zoom:1.14}
+#app.mode-vision .set-t,#app.mode-vision .set-d,#app.mode-vision .msg,#app.mode-vision .sub{letter-spacing:.005em}
+#app.mode-vision .btn,#app.mode-vision .onb-cta,#app.mode-vision .qbtn,#app.mode-vision .pill{min-height:52px;font-size:1.04em}
+#app.mode-vision .card{border-color:rgba(140,170,240,.34)}
+#app.mode-vision .tab{padding-top:9px}
+#app.mode-vision .tab span{font-size:11.5px}
+#app.mode-vision .tts-btn{display:inline-flex}
+#app.mode-vision .msg{border-width:1.5px}
+#app.mode-vision .les-head,#app.mode-vision #les-head{font-weight:800}
+/* read-aloud buttons */
+.tts-btn{align-items:center;justify-content:center;gap:6px;margin-top:10px;padding:9px 14px;border-radius:12px;background:rgba(47,217,230,.14);border:1px solid rgba(47,217,230,.4);color:#bff0f6;font-family:var(--disp);font-weight:700;font-size:12.5px;cursor:pointer}
+.tts-btn:active{transform:scale(.97)}
+.tts-btn svg{width:15px;height:15px}
+/* floating read-aloud control */
+#ttsfab{position:absolute;bottom:104px;inset-inline-start:16px;z-index:60;width:52px;height:52px;border-radius:16px;display:none;place-items:center;cursor:pointer;background:linear-gradient(135deg,#6fe9f2,#2fd9e6);color:#04121c;box-shadow:0 12px 30px -8px rgba(47,217,230,.6);border:none}
+#ttsfab.speaking{animation:ttsPulse 1s ease-in-out infinite}
+@keyframes ttsPulse{0%,100%{box-shadow:0 12px 30px -8px rgba(47,217,230,.6)}50%{box-shadow:0 12px 40px -4px rgba(47,217,230,.95)}}
+#ttsfab svg{width:24px;height:24px}
+
+/* ================= HEARING ASSIST: caption-first, strong visual cues ================= */
+#app.mode-hearing .caption-only{display:block}
+#app.mode-hearing .toast{border:2px solid #6fe9f2;box-shadow:0 0 0 3px rgba(47,217,230,.18),0 14px 40px -12px rgba(0,0,0,.7);font-weight:700}
+#app.mode-hearing .toast::before{content:"👁 ";}
+.caption-chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#bff0f6;background:rgba(47,217,230,.12);border:1px solid rgba(47,217,230,.34);border-radius:8px;padding:5px 10px;margin-top:8px}
+.msg .cap-tag{display:none}
+#app.mode-hearing .msg.ai .cap-tag{display:flex;width:fit-content;align-items:center;gap:4px;font-size:9.5px;font-weight:800;letter-spacing:.05em;color:#04121c;background:#6fe9f2;border-radius:6px;padding:2px 7px;margin-bottom:6px}
+
+/* ================= EASY LEARN: plain-language helpers ================= */
+#app.mode-easy .easy-only{display:block}
+.easy-note{font-size:12px;line-height:1.55;color:#bff0d6;background:rgba(46,211,160,.1);border:1px solid rgba(46,211,160,.3);border-radius:12px;padding:10px 12px;margin-top:10px}
+.easy-note b{color:#7dffc4}
+.easy-defs{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.easy-def{font-size:11.5px;line-height:1.5;color:#cfe0d8;background:rgba(46,211,160,.08);border:1px solid rgba(46,211,160,.24);border-radius:10px;padding:8px 11px}
+.easy-def b{color:#7dffc4;font-weight:700}
+.easy-badge{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:800;letter-spacing:.04em;color:#04121c;background:#7dffc4;border-radius:6px;padding:2px 7px;text-transform:uppercase}
+
 /* Stage 3 · Investment Simulation progression gate */
 .sim-gate{margin-bottom:16px;cursor:pointer;border-color:rgba(47,217,230,.4);background:linear-gradient(135deg,rgba(47,217,230,.1),#101e2e);transition:opacity .3s,border-color .3s,transform .2s,box-shadow .45s}
 .sim-gate.locked{cursor:not-allowed;opacity:.7;border-color:var(--line);background:linear-gradient(135deg,rgba(120,140,180,.05),#0d1524)}
@@ -371,6 +451,12 @@ h1{font-size:29px;font-weight:700}h2{font-size:21px;font-weight:600}
 .auth-social.apple{background:#fff;color:#000;border-color:#fff}
 .auth-social.google{background:rgba(255,255,255,.06);color:var(--tx)}
 .auth-social svg{width:18px;height:18px;flex-shrink:0}
+.auth-social.email{background:rgba(47,217,230,.1);color:#c6f2f7;border-color:rgba(47,217,230,.34)}
+.auth-email-form{margin-top:2px}
+.auth-email-form.closed{display:none}
+.auth-back-link{background:none;border:none;color:var(--tx2);font-family:var(--disp);font-weight:600;font-size:12.5px;cursor:pointer;padding:2px 0 8px;display:inline-flex;align-items:center;gap:5px}
+.auth-back-link .chev{font-size:16px;line-height:1;display:inline-block}
+.app[dir="rtl"] .auth-back-link .chev{transform:scaleX(-1)}
 .auth-divider{display:flex;align-items:center;gap:12px;color:var(--tx3);font-size:11px;margin:18px 0 4px}
 .auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:var(--line)}
 .auth-field{margin-top:12px}
