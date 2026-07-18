@@ -1,14 +1,13 @@
-
 <!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Risk & Rise — iPhone App (7-Stage Journey)</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Risk & Rise — iPhone App (7-Stage Journey)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 
@@ -56,23 +55,35 @@
 
           <div class="auth-divider" data-i18n>or</div>
 
-          <div class="auth-field">
-            <label class="auth-label" for="auth-email" data-i18n>Email</label>
-            <input class="auth-input" id="auth-email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" oninput="clearAuthError()">
-          </div>
-          <div class="auth-field">
-            <label class="auth-label" for="auth-pass" data-i18n>Password</label>
-            <input class="auth-input" id="auth-pass" type="password" autocomplete="current-password" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;" oninput="clearAuthError()" onkeydown="if(event.key==='Enter')submitAuth()">
-            <button type="button" class="auth-forgot" id="auth-forgot" style="display:none" onclick="forgotPassword()" data-i18n>Forgot Password?</button>
-          </div>
-          <div class="auth-field" id="auth-confirm-field">
-            <label class="auth-label" for="auth-confirm" data-i18n>Confirm password</label>
-            <input class="auth-input" id="auth-confirm" type="password" autocomplete="new-password" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;" oninput="clearAuthError()" onkeydown="if(event.key==='Enter')submitAuth()">
-          </div>
+          <button type="button" class="auth-social email" id="auth-email-cta" onclick="openEmailAuth()">
+            <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M4 7l8 6 8-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="auth-email-cta-label">Create Account with Email</span>
+          </button>
 
-          <div class="auth-err" id="auth-err"></div>
+          <div class="auth-email-form closed" id="auth-email-form">
+            <button type="button" class="auth-back-link" id="auth-back-link" onclick="closeEmailAuth()"><span class="chev">&#8249;</span> <span data-i18n>Back</span></button>
+            <div class="auth-field" id="auth-name-field">
+              <label class="auth-label" for="auth-name" data-i18n>Full Name</label>
+              <input class="auth-input" id="auth-name" type="text" autocomplete="name" placeholder="Your full name" oninput="clearAuthError()">
+            </div>
+            <div class="auth-field">
+              <label class="auth-label" for="auth-email" data-i18n>Email</label>
+              <input class="auth-input" id="auth-email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" oninput="clearAuthError()" onkeydown="if(event.key==='Enter')submitAuth()">
+            </div>
+            <div class="auth-field">
+              <label class="auth-label" for="auth-pass" data-i18n>Password</label>
+              <input class="auth-input" id="auth-pass" type="password" autocomplete="current-password" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;" oninput="clearAuthError()" onkeydown="if(event.key==='Enter')submitAuth()">
+              <button type="button" class="auth-forgot" id="auth-forgot" style="display:none" onclick="forgotPassword()" data-i18n>Forgot Password?</button>
+            </div>
+            <div class="auth-field" id="auth-confirm-field">
+              <label class="auth-label" for="auth-confirm" data-i18n>Confirm password</label>
+              <input class="auth-input" id="auth-confirm" type="password" autocomplete="new-password" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;" oninput="clearAuthError()" onkeydown="if(event.key==='Enter')submitAuth()">
+            </div>
 
-          <button class="btn btn-gold" id="auth-submit" style="margin-top:4px" onclick="submitAuth()">Create account &nbsp;&#8250;</button>
+            <div class="auth-err" id="auth-err"></div>
+
+            <button class="btn btn-gold" id="auth-submit" style="margin-top:4px" onclick="submitAuth()">Create account &nbsp;&#8250;</button>
+          </div>
 
           <div class="auth-toggle" id="auth-toggle-line">
             <span id="auth-toggle-text">Already have an account?</span>
@@ -181,6 +192,7 @@
       <!-- ========================= ABOUT THE GAME ========================= -->
       <section class="screen" id="s-about">
         <div class="fx-bg"><div class="fx-grid"></div><div class="fx-orb a"></div><div class="fx-orb b"></div></div>
+        <div class="backbtn about-back" onclick="aboutBack()" aria-label="Back" style="position:absolute;top:14px;inset-inline-start:14px;z-index:20"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div>
         <div class="about-scroll">
           <div class="about-hero">
             <svg viewBox="0 0 300 178" fill="none" aria-hidden="true">
@@ -226,7 +238,7 @@
             <div class="about-feat"><span class="fi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 20V10m5 10V4m5 16v-7m5 7V8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ft" data-i18n>Track your progress</span></div>
           </div>
           <div class="about-cta">
-            <button type="button" class="onb-cta" onclick="startJourney()">
+            <button type="button" class="onb-cta" onclick="aboutContinue()">
               <span data-i18n>Continue</span>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="#04121c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
@@ -234,7 +246,73 @@
         </div>
       </section>
 
+      <!-- ========================= INCLUSIVE FINANCIAL EDUCATION AI · CHOOSE LEARNING STYLE ========================= -->
+      <section class="screen" id="s-learnstyle">
+        <div class="fx-bg"><div class="fx-grid"></div><div class="fx-orb a"></div><div class="fx-orb b"></div></div>
+        <div class="langpill" id="ls-langpill" role="group" aria-label="Language">
+          <button type="button" data-plang="en" class="on" onclick="landingSetLang('en')">EN</button>
+          <button type="button" data-plang="ar" class="ar" onclick="landingSetLang('ar')">ع</button>
+        </div>
+        <div class="ls-scroll">
+          <div class="ls-back-wrap"><div class="backbtn ls-back" id="ls-back" onclick="learnStyleBack()" style="display:none" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div></div>
+          <div class="ls-head">
+            <span class="ls-badge">✨ <span data-i18n>AI Personalized Learning</span></span>
+            <h1 class="ls-title" data-i18n>Choose Your Learning Style</h1>
+            <p class="ls-sub" data-i18n>Select the experience that works best for you. You can change this later from Settings.</p>
+          </div>
+
+          <div class="ls-cards">
+            <div class="ls-card" data-mode="standard" onclick="selectLearnMode('standard')">
+              <div class="ls-ic" style="background:linear-gradient(135deg,rgba(91,123,245,.28),rgba(47,217,230,.16))">🎯</div>
+              <div class="ls-body">
+                <div class="ls-ct" data-i18n>Standard Mode</div>
+                <div class="ls-cd" data-i18n>Full Risk &amp; Rise experience.</div>
+                <div class="ls-feats"><span class="ls-feat" data-i18n>Normal interface</span><span class="ls-feat" data-i18n>Standard lessons</span><span class="ls-feat" data-i18n>Default experience</span></div>
+              </div>
+              <div class="ls-check"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 6" fill="none" stroke="#04121c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            </div>
+
+            <div class="ls-card" data-mode="vision" onclick="selectLearnMode('vision')">
+              <div class="ls-ic" style="background:linear-gradient(135deg,rgba(47,217,230,.3),rgba(111,233,242,.14))">🔊</div>
+              <div class="ls-body">
+                <div class="ls-ct" data-i18n>Vision Assist Mode</div>
+                <div class="ls-cd" data-i18n>Designed for users with visual impairments.</div>
+                <div class="ls-feats"><span class="ls-feat" data-i18n>Large text</span><span class="ls-feat" data-i18n>Higher contrast</span><span class="ls-feat" data-i18n>Voice narration</span><span class="ls-feat" data-i18n>Larger buttons</span></div>
+              </div>
+              <div class="ls-check"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 6" fill="none" stroke="#04121c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            </div>
+
+            <div class="ls-card" data-mode="hearing" onclick="selectLearnMode('hearing')">
+              <div class="ls-ic" style="background:linear-gradient(135deg,rgba(157,123,255,.28),rgba(91,123,245,.16))">👁️</div>
+              <div class="ls-body">
+                <div class="ls-ct" data-i18n>Hearing Assist Mode</div>
+                <div class="ls-cd" data-i18n>Designed for users with hearing impairments.</div>
+                <div class="ls-feats"><span class="ls-feat" data-i18n>Caption-first</span><span class="ls-feat" data-i18n>Visual notifications</span><span class="ls-feat" data-i18n>Text alternatives</span></div>
+              </div>
+              <div class="ls-check"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 6" fill="none" stroke="#04121c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            </div>
+
+            <div class="ls-card" data-mode="easy" onclick="selectLearnMode('easy')">
+              <div class="ls-ic" style="background:linear-gradient(135deg,rgba(46,211,160,.28),rgba(111,233,242,.14))">🌱</div>
+              <div class="ls-body">
+                <div class="ls-ct" data-i18n>Easy Learn Mode</div>
+                <div class="ls-cd" data-i18n>Financial education explained in simple language.</div>
+                <div class="ls-feats"><span class="ls-feat" data-i18n>Simplified explanations</span><span class="ls-feat" data-i18n>Beginner-friendly</span><span class="ls-feat" data-i18n>Auto definitions</span></div>
+              </div>
+              <div class="ls-check"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 6" fill="none" stroke="#04121c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            </div>
+          </div>
+
+          <button class="btn btn-gold ls-continue" id="ls-continue" onclick="confirmLearnStyle()"><span data-i18n>Continue</span> &nbsp;›</button>
+        </div>
+      </section>
+
       <section class="screen on" id="s0-splash" onclick="landingTap()">
+
+        <div class="langpill" id="landing-langpill" role="group" aria-label="Language" onclick="event.stopPropagation()">
+          <button type="button" data-plang="en" class="on" onclick="event.stopPropagation();landingSetLang('en')">EN</button>
+          <button type="button" data-plang="ar" class="ar" onclick="event.stopPropagation();landingSetLang('ar')">ع</button>
+        </div>
 
         <div class="sp-bg"></div>
         <div class="sp-grid"></div>
@@ -291,7 +369,13 @@
           <div class="sp-tag" data-i18n>INVEST · LEARN · GROW</div>
         </div>
 
-        <div class="sp-loader"><i></i></div>
+        <div class="sp-actions">
+          <button type="button" class="sp-cta" onclick="landingTap()">
+            <span data-i18n>Get Started</span>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="#04121c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="sp-hint" data-i18n>Sign in or create an account to begin</div>
+        </div>
       </section>
 
       <!-- ========================= STAGE 1 · AI SKILL ASSESSMENT ========================= -->
@@ -389,6 +473,7 @@
             <div id="les-hero" style="height:110px;background:radial-gradient(200px 90px at 30% 30%,rgba(63,193,214,.25),transparent),linear-gradient(135deg,#14314a,#0d1c2c);display:flex;align-items:center;justify-content:center;font-size:40px">⚖️</div>
             <div style="padding:16px"><h2 style="font-size:18px" id="les-head">—</h2><p class="sub" id="les-body">—</p></div>
           </div>
+          <div id="les-adapt"></div>
           <div class="ai" style="margin-top:14px"><div class="av"><div class="robot"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="7" width="14" height="11" rx="4" stroke="#6fe9f2" stroke-width="1.3"/><circle cx="9.3" cy="12.2" r="1.5" fill="#6fe9f2"/><circle cx="14.7" cy="12.2" r="1.5" fill="#6fe9f2"/></svg></div></div><div><b data-i18n>PERSONALIZED FOR YOUR LEVEL</b><p id="les-personal">—</p></div></div>
           <button class="btn btn-gold" style="margin-top:16px" onclick="go('s2-quiz')"><span data-i18n>Continue to mini quiz</span>  ›</button>
         </div>
@@ -409,7 +494,7 @@
       <section class="screen has-tab" id="s2-exercise">
         <div class="tophead"><div class="backbtn" onclick="go('s2-quiz')"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><div><div class="stagetag" data-i18n>Stage 2 · Practical exercise</div><div style="font-family:var(--disp);font-weight:600;font-size:15px;margin-top:4px" data-i18n>Build a balanced mix</div></div><div class="gear-btn" style="margin-inline-start:auto" onclick="openSettings()" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 13a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2 2 2 0 11-4 0 1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 004 13a2 2 0 110-4 1.7 1.7 0 001.5-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 0011 3a2 2 0 114 0 1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1A1.7 1.7 0 0020 11a2 2 0 110 4z"/></svg></div></div>
         <div class="pad">
-          <p class="sub" style="margin-top:0" id="ex-prompt">Allocate SAR 10,000 across three assets. Aim for balance — the AI will grade your risk.</p>
+          <p class="sub" style="margin-top:0" id="ex-prompt">Allocate 10,000 ﷼ across three assets. Aim for balance — the AI will grade your risk.</p>
           <div class="card" style="margin-top:6px">
             <div style="margin-bottom:14px"><div class="row between"><span style="font-size:13px" data-i18n>🏢 Tech Stocks</span><b class="mono" id="v1">60%</b></div><input id="sl1" type="range" min="0" max="100" value="60" style="width:100%" oninput="alloc(0)"></div>
             <div style="margin-bottom:14px"><div class="row between"><span style="font-size:13px" data-i18n>🏦 Bonds</span><b class="mono" id="v2">25%</b></div><input id="sl2" type="range" min="0" max="100" value="25" style="width:100%" oninput="alloc(1)"></div>
@@ -445,14 +530,6 @@
         <div class="tophead" style="padding-top:6px"><div><div class="stagetag" data-i18n>Stage 3 · Historical Crises</div><h2 style="margin-top:6px" data-i18n>Choose a crisis</h2></div><div class="gear-btn" style="margin-inline-start:auto" onclick="openSettings()" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 13a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2 2 2 0 11-4 0 1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 004 13a2 2 0 110-4 1.7 1.7 0 001.5-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 0011 3a2 2 0 114 0 1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1A1.7 1.7 0 0020 11a2 2 0 110 4z"/></svg></div></div>
         <div class="pad">
           <div class="ai" style="margin-bottom:14px"><div class="av"><div class="robot"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="7" width="14" height="11" rx="4" stroke="#6fe9f2" stroke-width="1.3"/><circle cx="9.3" cy="12.2" r="1.5" fill="#6fe9f2"/><circle cx="14.7" cy="12.2" r="1.5" fill="#6fe9f2"/></svg></div></div><div><b data-i18n>AI RECOMMENDATION</b><p data-i18n>Start with COVID-19 — it best targets the panic-selling weakness I saw in your assessment.</p></div></div>
-
-          <div class="card sim-gate locked" id="sim-card" aria-disabled="true" onclick="openSimulation()">
-            <div class="row between"><div class="row"><div class="sim-badge" style="width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#123a44,#0c2530);display:grid;place-items:center;font-size:22px">📊</div>
-            <div><div style="font-family:var(--disp);font-weight:700;font-size:15px" data-i18n>Investment Simulation</div><small style="color:var(--tx2);font-size:11px" data-i18n>Live market · build a portfolio with real data</small></div></div>
-            <span class="pill teal" id="sim-cta" style="display:none"><span data-i18n>Start</span> ›</span>
-            <span class="pill sim-lockpill" id="sim-lock">🔒</span></div>
-            <div class="sim-lockmsg" id="sim-lockmsg"><span class="lk">🔒</span> <span data-i18n>Complete all Historical Crises to unlock Investment Simulation.</span></div>
-          </div>
 
           <div class="eyebrow" style="margin:4px 0 10px" data-i18n>Historical crisis decisions</div>
           <div id="crisis-cards"></div>
@@ -495,7 +572,7 @@
 
       <!-- ========================= STAGE 4 · AI SCENARIOS (reused verbatim) ========================= -->
       <section class="screen has-tab" id="s4-home">
-        <div class="tophead" style="padding-top:6px"><div><div class="stagetag" data-i18n>Stage 4 · AI-Generated Market</div><h2 style="margin-top:6px" data-i18n>Live Scenarios</h2></div><div class="row" style="margin-inline-start:auto;gap:8px"><span class="pill teal" data-i18n>● Live</span><div class="gear-btn" onclick="openSettings()" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 13a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2 2 2 0 11-4 0 1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 004 13a2 2 0 110-4 1.7 1.7 0 001.5-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 0011 3a2 2 0 114 0 1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1A1.7 1.7 0 0020 11a2 2 0 110 4z"/></svg></div></div></div>
+        <div class="tophead" style="padding-top:6px"><div class="backbtn" onclick="go('s3-select');setTab('t-crises');renderCrisisCards()" aria-label="Back to crises"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><div><div class="stagetag" data-i18n>Crisis Extension · AI Scenario</div><h2 style="margin-top:6px" data-i18n>Live Scenarios</h2></div><div class="row" style="margin-inline-start:auto;gap:8px"><span class="pill teal" data-i18n>● Live</span><div class="gear-btn" onclick="openSettings()" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 13a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2 2 2 0 11-4 0 1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 004 13a2 2 0 110-4 1.7 1.7 0 001.5-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 0011 3a2 2 0 114 0 1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1A1.7 1.7 0 0020 11a2 2 0 110 4z"/></svg></div></div></div>
         <div class="pad">
           <div class="ai" style="margin-bottom:14px"><div class="av"><div class="robot"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="7" width="14" height="11" rx="4" stroke="#6fe9f2" stroke-width="1.3"/><circle cx="9.3" cy="12.2" r="1.5" fill="#6fe9f2"/><circle cx="14.7" cy="12.2" r="1.5" fill="#6fe9f2"/></svg></div></div><div><b data-i18n>MARKET GENERATION AI</b><p data-i18n>I create a unique market event every round — no two players see the same market. React well and your risk score climbs.</p></div></div>
           <div class="card" style="background:linear-gradient(135deg,#1a2242,#141b31);border-color:rgba(157,123,255,.3)">
@@ -524,6 +601,7 @@
           <div class="eyebrow" style="margin:16px 0 10px" data-i18n>Your decision</div>
           <div id="sc-options"></div>
           <button class="btn btn-gold" style="margin-top:10px" onclick="scRegen()" data-i18n>↻ Generate new scenario</button>
+          <button class="btn btn-ghost" style="margin-top:10px" onclick="go('s3-select');setTab('t-crises');renderCrisisCards()" data-i18n>Back to Historical Crises</button>
         </div>
       </section>
 
@@ -606,11 +684,11 @@
           <div class="card" style="margin-top:14px;text-align:center;background:linear-gradient(135deg,#162648,#12182c)">
             <div class="eyebrow" data-i18n>Your convertible balance</div>
             <div class="mono" style="font-family:var(--disp);font-weight:700;font-size:28px;margin:6px 0" class="gold-t">2,450 <span style="font-size:13px;color:var(--tx2)" data-i18n>Bank Points</span></div>
-            <div class="sub" style="margin:0" data-i18n>≈ SAR 24.50 in partner rewards</div>
+            <div class="sub" style="margin:0" data-i18n>≈ 24.50 ﷼ in partner rewards</div>
           </div>
 
           <div class="eyebrow" style="margin:16px 0 10px" data-i18n>Redeem (concept)</div>
-          <div class="chal"><div class="ic" style="background:rgba(46,211,160,.15)">💵</div><div style="flex:1"><div style="font-family:var(--disp);font-weight:600;font-size:13.5px" data-i18n>Cashback</div><small style="color:var(--tx2);font-size:11px" data-i18n>SAR 24 to your account</small></div><button class="pill gold" onclick="toast('Concept only — no live integration')" data-i18n>Redeem</button></div>
+          <div class="chal"><div class="ic" style="background:rgba(46,211,160,.15)">💵</div><div style="flex:1"><div style="font-family:var(--disp);font-weight:600;font-size:13.5px" data-i18n>Cashback</div><small style="color:var(--tx2);font-size:11px" data-i18n>24 ﷼ to your account</small></div><button class="pill gold" onclick="toast('Concept only — no live integration')" data-i18n>Redeem</button></div>
           <div class="chal"><div class="ic" style="background:rgba(47,217,230,.15)">🎁</div><div style="flex:1"><div style="font-family:var(--disp);font-weight:600;font-size:13.5px" data-i18n>Reward points</div><small style="color:var(--tx2);font-size:11px" data-i18n>Transfer to bank loyalty program</small></div><button class="pill gold" onclick="toast('Concept only — no live integration')" data-i18n>Redeem</button></div>
           <div class="chal"><div class="ic" style="background:rgba(91,123,245,.15)">🏅</div><div style="flex:1"><div style="font-family:var(--disp);font-weight:600;font-size:13.5px" data-i18n>Customer benefits</div><small style="color:var(--tx2);font-size:11px" data-i18n>Fee waivers · premium perks</small></div><button class="pill gold" onclick="toast('Concept only — no live integration')" data-i18n>Redeem</button></div>
 
@@ -646,6 +724,12 @@
           <div class="card set-row" onclick="openLangScreen()">
             <div class="row between"><div class="row" style="gap:12px"><span class="set-ic" style="background:rgba(63,193,214,.15)">🌐</span><div><div class="set-t" data-i18n>Language</div><div class="set-d" data-i18n>Change the application language.</div></div></div><span class="set-chev" id="set-lang-val">English</span></div>
           </div>
+
+          <!-- Inclusive Financial Education AI · Learning Style -->
+          <div class="card set-row" onclick="goLearnStyle(true)">
+            <div class="row between"><div class="row" style="gap:12px"><span class="set-ic" style="background:rgba(47,217,230,.16)">🧠</span><div><div class="set-t" data-i18n>Learning Style</div><div class="set-d" data-i18n>Personalize the experience for your needs.</div></div></div><span class="set-chev" id="set-mode-val">Standard</span></div>
+          </div>
+
           <div class="eyebrow" style="margin:20px 0 10px" data-i18n>Preferences</div>
 
           <div class="card set-row" onclick="togglePref('notif',this)">
@@ -696,6 +780,11 @@
               <p class="sub" style="margin-top:8px" data-i18n>Our mission is to make sound investing knowledge accessible to everyone, so people can make calmer, better-informed money decisions. Our vision is a generation of financially confident individuals who understand risk before real money is ever involved.</p>
               <p class="sub" style="margin-top:8px" data-i18n>Educational purpose: Risk &amp; Rise builds genuine financial capability through practice — decision training, risk awareness, and portfolio thinking in a safe, simulated environment.</p>
             </div>
+          </div>
+
+          <!-- Game Introduction (replayable onboarding) -->
+          <div class="card" onclick="viewIntro()" style="cursor:pointer">
+            <div class="row between"><div class="row" style="gap:12px"><span class="set-ic" style="background:rgba(47,217,230,.16)">🎮</span><div><div class="set-t" data-i18n>Game Introduction</div><div class="set-d" data-i18n>Replay the welcome &amp; overview.</div></div></div><span class="set-chev">›</span></div>
           </div>
 
           <!-- Privacy Policy -->
@@ -749,6 +838,11 @@
         <div class="dot">1</div>
       </div>
 
+      <!-- Vision Assist · floating Read-Aloud control (visible only in Vision mode) -->
+      <button class="tts-fab" id="ttsfab" onclick="readCurrent()" aria-label="Read this screen aloud" title="Read aloud">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#04121c"/><path d="M16 8.5a4 4 0 010 7M18.5 6a7.5 7.5 0 010 12" stroke="#04121c" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
+      </button>
+
       <!-- reset confirmation modal -->
       <div class="overlay" id="resetOv">
         <div class="sheet" style="height:auto;padding-bottom:8px">
@@ -779,8 +873,8 @@
       <div class="tabbar" id="tabbar" style="display:none">
         <div class="tab on" id="t-learn" onclick="go('s2-hub');setTab('t-learn')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n>Learn</span></div>
         <div class="tab locked" id="t-crises" onclick="tabGo('t-crises','s3-select',3)"><svg viewBox="0 0 24 24"><path d="M12 3l9 6-9 6-9-6 9-6zM4 13l8 5 8-5"/></svg><span class="lock">🔒</span><span data-i18n>Crises</span></div>
-        <div class="tab center" onclick="openCoach()"><div class="fab"><svg viewBox="0 0 24 24" fill="none"><rect x="6" y="8" width="12" height="9" rx="3.5"/><circle cx="10" cy="12.5" r="1.2" fill="#0a0f1e" stroke="none"/><circle cx="14" cy="12.5" r="1.2" fill="#0a0f1e" stroke="none"/></svg></div></div>
-        <div class="tab locked" id="t-scen" onclick="tabGo('t-scen','s4-home',4)"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M8 14l3-4 3 3 4-6"/></svg><span class="lock">🔒</span><span data-i18n>Scenarios</span></div>
+        <div class="tab center" id="t-sim" onclick="openSimulation()" aria-label="Investment Simulation"><div class="fab"><svg viewBox="0 0 24 24" fill="none"><path d="M5 20V11M12 20V4M19 20v-6" stroke-linecap="round"/></svg></div></div>
+        <div class="tab" id="t-coach" onclick="openCoach()"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="7" width="14" height="11" rx="4"/><circle cx="9.3" cy="12.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.7" cy="12.2" r="1.4" fill="currentColor" stroke="none"/><path d="M12 4v3"/></svg><span data-i18n>Coach</span></div>
         <div class="tab" id="t-reward" onclick="go('s6-home');setTab('t-reward')"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 5 5.5.8-4 3.9 1 5.5L12 15.8 7 18.2l1-5.5-4-3.9L9.5 8z"/></svg><span data-i18n>Rewards</span></div>
       </div>
 
@@ -793,7 +887,7 @@
     <button onclick="startQuiz()" data-i18n>1 · Assessment</button>
     <button onclick="enterApp()" data-i18n>2 · Learning</button>
     <button onclick="unlockStage(3);renderCrisisCards();go('s3-select');setTab('t-crises')" data-i18n>3 · Crises</button>
-    <button onclick="unlockStage(4);go('s4-home');setTab('t-scen')" data-i18n>4 · Scenarios</button>
+    <button onclick="unlockStage(4);go('s4-home');setTab('t-crises')" data-i18n>4 · Scenarios</button>
     <button onclick="openInsights()" data-i18n>5 · Coach Insights</button>
     <button onclick="openCoach()" data-i18n>Coach chat</button>
     <button onclick="showTabbar();syncRewards();go('s6-home');setTab('t-reward')" data-i18n>6 · Rewards</button>
@@ -801,7 +895,6 @@
     <button onclick="showTabbar();go('s8-leader');renderLeaderboard()" data-i18n>🏆 Leaderboard</button>
   </div>
 </div>
-<script src="sim.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
