@@ -1,3 +1,642 @@
+/* ============================================================
+   Risk & Rise — App JavaScript
+   Combined from the two original inline <script> blocks.
+   Block 1: Stage 3 Investment Simulation
+   ============================================================ */
+
+/* =====================================================================
+   RISK & RISE — Stage 3 Investment Simulation (vanilla port of the React sim)
+   Ported faithfully from risk_and_rise_sim.jsx: same data, scenarios, and
+   Risk knowledge base. UI rewritten as a single-column layout that fits the
+   390px in-app phone frame. Exposed as window.RRSim.
+   Data style: FRED · St. Louis Fed Research · EIA · BLS (illustrative, not live).
+   ===================================================================== */
+window.RRSim = (function () {
+  "use strict";
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  // Currency label follows the app language: English "SAR 10,000", Arabic "10,000 ريال". Re-evaluated on every render.
+  const riyal = (v) => { const n = Math.round(v).toLocaleString("en-US"); return isAr() ? (n + " ريال") : ("SAR " + n); };
+  const pct = (p) => `${p >= 0 ? "+" : ""}${p.toFixed(1)}%`;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /* ─── language: follows the app's global state.lang; resolved at render time (never at load) ─── */
+  const isAr = () => (typeof state !== "undefined" && state && state.lang === "ar");
+  const LS = (en, ar) => (isAr() ? ar : en);
+  const aName = (a) => LS(a.nameEn, a.name);
+  const aDesc = (a) => LS(a.descEn, a.desc);
+  const aSrc  = (a) => LS(a.srcEn, a.src);
+  const cashName = () => LS("Cash", "النقد");
+
+  const MACRO = {
+    rate: [1,1,1.25,1.25,1.75,1.75,2.25,2.5,3,3.25,4,4.5,5,5,5.25,5.25,5.5,5.5,6,6,6,6,6,6,6,6,6,6,6,6,6,6,5.5,5.5,5.25,5,5,5,5,5,5,5,4.75,4.75,4.5,4.5,4.5,4.5],
+    cpi: [1.2,1.6,2,2.3,2.2,2.3,2.7,3,3.1,3,2.9,3.3,3.4,3,2.7,2.7,2.8,2.7,2.3,2,1.7,1.6,1.7,1.5,1.6,1.8,1.6,1.6,1.6,1.5,1.6,1.6,1.7,1.9,2,1.9,2,2.1,2.3,2.3,2.2,2.3,2.1,2,2,2.1,2.1,2],
+    brent: [86,94,118,105,113,118,105,98,90,93,91,81,83,83,79,84,75,75,80,85,94,88,83,77,80,83,85,88,82,82,85,79,74,75,73,74,78,75,72,66,64,69,70,68,67,65,64,63],
+    gdp: [8.7,8.7,8.7,8.7,8.7,8.7,8.7,8.7,8.7,8.7,8.7,8.7,-.8,-.8,-.8,-.8,-.8,-.8,-.8,-.8,-.8,-.8,-.8,-.8,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,4,4,4,4,4,4,4,4,4,4,4,4],
+  };
+  const LEVELS = {
+    stocks:{levels:[11282,11380,11642,11608,11740,11807,11666,11641,11627,11606,11676,11636,11526,11554,11550,11599,11530,11536,11635,11682,11764,11710,11634,11548,11616,11625,11628,11640,11554,11532,11585,11498,11372,11422,11367,11355,11367,11334,11301,11252,11233,11303,11305,11289,11261,11252,11250,11249]},
+    realestate:{levels:[3306,3323,3334,3339,3291,3303,3186,3146,3074,3018,2929,2855,2735,2739,2703,2702,2652,2647,2587,2580,2576,2556,2528,2499,2501,2485,2470,2455,2426,2407,2404,2376,2402,2404,2415,2434,2422,2409,2397,2387,2378,2381,2405,2397,2416,2411,2406,2402]},
+    gold:{levels:[1806,1824,1838,1853,1849,1858,1868,1879,1880,1880,1871,1881,1882,1876,1870,1876,1882,1885,1871,1869,1866,1870,1880,1880,1890,1902,1903,1910,1916,1920,1930,1936,1955,1968,1983,1991,2001,2011,2025,2032,2036,2046,2051,2055,2067,2077,2085,2089]},
+    energy:{levels:[5605,5728,6059,5938,6046,6111,5944,5866,5770,5785,5767,5638,5610,5610,5548,5618,5485,5481,5550,5613,5729,5642,5558,5454,5507,5541,5555,5585,5487,5472,5518,5418,5330,5356,5318,5327,5375,5327,5278,5184,5146,5233,5246,5210,5190,5158,5140,5121]},
+    sukuk:{levels:[100.4,100.8,100.1,100.5,98.8,99.1,97.4,96.8,95.1,94.5,91.9,90.3,88.8,89.1,88.5,88.8,88.2,88.6,87.1,87.4,87.7,88.1,88.4,88.7,89.1,89.4,89.8,90.1,90.5,90.8,91.2,91.5,93.8,94.1,95.5,96.9,97.2,97.6,98,98.3,98.7,99.1,100.5,100.9,102.4,102.7,103.1,103.5]},
+    funds:{levels:[100,101,103,102,104,105,103,102,101,100,101,100,98,99,99,100,99,99,100,101,103,102,101,100,101,102,102,103,101,101,102,100,99,100,100,101,101,101,101,102,102,103,104,104,105,105,106,106]},
+  };
+  const ASSETS = [
+    { id: "stocks",     name: "الأسهم",           nameEn: "Stocks",        color: "#2fe6a4", icon: "📈", src: "FRED · مؤشر الأسهم",   srcEn: "FRED · Equity Index",       desc: "مؤشر سوق الأسهم",              descEn: "Stock market index" },
+    { id: "realestate", name: "العقارات",         nameEn: "Real Estate",   color: "#ff9b45", icon: "🏗️", src: "FRED · مؤشر العقار",   srcEn: "FRED · Real-Estate Index",  desc: "قطاع التطوير العقاري",         descEn: "Property development sector" },
+    { id: "gold",       name: "الذهب",            nameEn: "Gold",          color: "#ffd45e", icon: "🪙", src: "FRED · سعر الذهب",     srcEn: "FRED · Gold Price",         desc: "أونصة الذهب بالدولار",         descEn: "Gold ounce in USD" },
+    { id: "energy",     name: "الطاقة",           nameEn: "Energy",        color: "#ff6b8a", icon: "⚡", src: "EIA · قطاع الطاقة",    srcEn: "EIA · Energy Sector",       desc: "قطاع الطاقة",                 descEn: "Energy sector" },
+    { id: "sukuk",      name: "الصكوك والسندات", nameEn: "Sukuk & Bonds", color: "#9fb4d8", icon: "📜", src: "FRED · سندات الخزانة", srcEn: "FRED · Treasury Bonds",     desc: "أدوات دخل ثابت",              descEn: "Fixed-income instruments" },
+    { id: "funds",      name: "صناديق الاستثمار", nameEn: "Mutual Funds",  color: "#a97bff", icon: "📊", src: "FRED · سلّة متنوّعة",  srcEn: "FRED · Diversified Basket", desc: "صناديق متنوّعة منخفضة التقلّب", descEn: "Diversified low-volatility funds" },
+  ];
+  const AMAP = Object.fromEntries(ASSETS.map((a) => [a.id, a]));
+  const VOL = { stocks: 14, realestate: 22, gold: 16, energy: 26, sukuk: 7, funds: 6, cash: 1 };
+
+  // Timeline anchored to the current period: begins July 2026 (2026-07-17) and progresses monthly.
+  // Underlying datasets, indices and calculations are unchanged — only the displayed period labels shift forward.
+  const MONTHS = Array.from({ length: 48 }, (_, i) => { const m = 2026 * 12 + 6 + i; return `${(m / 12) | 0}-${String((m % 12) + 1).padStart(2, "0")}`; });
+  const SCENARIOS = [
+    { id: "hike", fire: (o) => o.dRate >= .2, icon: "📈", color: "#5a9dff", src: "FRED", ref: "FEDFUNDS — سعر الفائدة الفيدرالي", refEn: "FEDFUNDS — U.S. federal funds rate",
+      title: "رفع الفائدة الفيدرالية", titleEn: "Federal rate hike", line: (o) => `الفائدة ارتفعت إلى ${o.rate.toFixed(2)}٪`, lineEn: (o) => `Rates rose to ${o.rate.toFixed(2)}%`,
+      tag: "أدوات الدخل الثابت تتراجع، والعقار يتأثّر بغلاء التمويل.", tagEn: "Fixed-income instruments slip, and real estate feels costlier financing.",
+      brief: ["رفع الاحتياطي الفيدرالي أسعار الفائدة.","هذا يزيد تكلفة الاقتراض، فقد يتأثّر العقار، بينما قد تستفيد البنوك من اتّساع هوامشها.","فكّر في تأثير هذا على محفظتك قبل أن تقرّر."],
+      briefEn: ["The Federal Reserve raised interest rates.","This raises borrowing costs, so real estate may suffer, while banks can benefit from wider margins.","Think about how this affects your portfolio before you decide."],
+      mech: { realestate: "غلاء التمويل يضغط الطلب على العقار", sukuk: "أدوات الدخل الثابت القديمة تصبح أقل جاذبية أمام العوائد الجديدة", stocks: "ارتفاع الفائدة يخفّض قيمة الأرباح المستقبلية، ويوسّع هوامش البنوك داخل المؤشر" },
+      mechEn: { realestate: "costlier financing weighs on demand for real estate", sukuk: "older fixed-income instruments become less attractive against the new yields", stocks: "higher rates lower the value of future earnings and widen bank margins within the index" } },
+    { id: "cut", fire: (o) => o.dRate <= -.2, icon: "📉", color: "#2fe6a4", src: "FRED", ref: "FEDFUNDS — سعر الفائدة الفيدرالي", refEn: "FEDFUNDS — U.S. federal funds rate",
+      title: "خفض الفائدة الفيدرالية", titleEn: "Federal rate cut", line: (o) => `الفائدة انخفضت إلى ${o.rate.toFixed(2)}٪`, lineEn: (o) => `Rates fell to ${o.rate.toFixed(2)}%`,
+      tag: "التمويل أرخص؛ الأسهم والعقار غالبًا ينتعشان.", tagEn: "Financing is cheaper; stocks and real estate often rebound.",
+      brief: ["خفض الاحتياطي الفيدرالي أسعار الفائدة.","التمويل صار أرخص، فقد ينتعش العقار والأسهم، بينما قد تضيق هوامش البنوك.","راجع توزيع استثماراتك قبل أن تقرّر."],
+      briefEn: ["The Federal Reserve cut interest rates.","Financing is now cheaper, so real estate and stocks may rebound, while bank margins may narrow.","Review your allocation before you decide."],
+      mech: { stocks: "المال الأرخص يرفع قيمة الأرباح المستقبلية", realestate: "تحسّن التمويل يرفع الطلب على العقار", sukuk: "الكوبونات القديمة الأعلى تصبح أكثر قيمة" },
+      mechEn: { stocks: "cheaper money raises the value of future earnings", realestate: "improved financing lifts demand for real estate", sukuk: "older higher-coupon issues become more valuable" } },
+    { id: "oilup", fire: (o) => o.dOil >= 5, icon: "🛢️", color: "#ff6b8a", src: "EIA", ref: "Brent Spot — سعر خام برنت الفوري", refEn: "Brent Spot — Brent crude spot price",
+      title: "ارتفاع أسعار النفط", titleEn: "Oil prices rise", line: (o) => `برنت عند ${o.oil.toFixed(0)}$`, lineEn: (o) => `Brent at $${o.oil.toFixed(0)}`,
+      tag: "الطاقة تستفيد، والإيراد الحكومي يتّسع.", tagEn: "Energy benefits, and government revenue widens.",
+      brief: ["ارتفعت أسعار النفط بشكل ملحوظ.","هذا قد يدعم شركات الطاقة، لكنه قد يرفع تكاليف قطاعات أخرى.","راجع توزيع استثماراتك قبل أن تقرّر."],
+      briefEn: ["Oil prices rose noticeably.","This may support energy companies, but it can raise costs for other sectors.","Review your allocation before you decide."],
+      mech: { energy: "ارتفاع النفط يرفع إيرادات شركات الطاقة", stocks: "الإيراد الحكومي يتّسع فتنتعش السوق، لكن بعض القطاعات ترتفع تكاليفها مع غلاء الطاقة" },
+      mechEn: { energy: "higher oil lifts energy-company revenues", stocks: "government revenue widens so the market rallies, though some sectors face higher energy costs" } },
+    { id: "oildown", fire: (o) => o.dOil <= -5, icon: "🛢️", color: "#ff9b45", src: "EIA", ref: "Brent Spot — سعر خام برنت الفوري", refEn: "Brent Spot — Brent crude spot price",
+      title: "انخفاض أسعار النفط", titleEn: "Oil prices fall", line: (o) => `برنت عند ${o.oil.toFixed(0)}$`, lineEn: (o) => `Brent at $${o.oil.toFixed(0)}`,
+      tag: "ضغط على الطاقة؛ الذهب يبقى ملاذًا.", tagEn: "Pressure on energy; gold stays a safe haven.",
+      brief: ["انخفضت أسعار النفط.","هذا يضغط على شركات الطاقة والإيراد الحكومي، بينما يبقى الذهب ملاذًا للبعض.","فكّر كيف يؤثّر ذلك على محفظتك قبل أن تقرّر."],
+      briefEn: ["Oil prices fell.","This weighs on energy companies and government revenue, while gold remains a haven for some.","Consider how this affects your portfolio before you decide."],
+      mech: { energy: "انخفاض النفط يقلّص إيرادات الطاقة مباشرة", gold: "يتّجه بعض المستثمرين للذهب كملاذ", stocks: "تراجع الإيراد الحكومي يبطئ النشاط ويضغط السوق" },
+      mechEn: { energy: "lower oil directly shrinks energy revenues", gold: "some investors move to gold as a haven", stocks: "weaker government revenue slows activity and weighs on the market" } },
+    { id: "influp", fire: (o) => o.dCpi >= .15, icon: "🔥", color: "#ff9b45", src: "BLS", ref: "CPI-U — مؤشر أسعار المستهلك", refEn: "CPI-U — consumer price index",
+      title: "ارتفاع معدّل التضخم", titleEn: "Inflation rises", line: (o) => `التضخم ${o.cpi.toFixed(1)}٪`, lineEn: (o) => `Inflation ${o.cpi.toFixed(1)}%`,
+      tag: "الذهب يتحوّط؛ النقد يفقد قيمته.", tagEn: "Gold hedges; cash loses value.",
+      brief: ["ارتفع معدّل التضخم.","هذا يآكل قيمة النقد وأدوات الدخل الثابت، بينما يُستخدم الذهب أحيانًا للتحوّط.","انتبه لقيمة ما تحتفظ به قبل أن تقرّر."],
+      briefEn: ["Inflation rose.","This erodes the value of cash and fixed-income instruments, while gold is sometimes used as a hedge.","Mind the value of what you hold before you decide."],
+      mech: { gold: "الذهب يُشترى كمخزن للقيمة حين ترتفع الأسعار", sukuk: "الكوبون الثابت يفقد قيمته مع التضخم", cash: "النقد يفقد قوّته الشرائية بهدوء", energy: "الطاقة أحيانًا ترتفع مع موجة التضخم" },
+      mechEn: { gold: "gold is bought as a store of value when prices rise", sukuk: "a fixed coupon loses value under inflation", cash: "cash quietly loses purchasing power", energy: "energy sometimes rises with an inflation wave" } },
+    { id: "infldown", fire: (o) => o.dCpi <= -.15, icon: "❄️", color: "#2fe6a4", src: "BLS", ref: "CPI-U — مؤشر أسعار المستهلك", refEn: "CPI-U — consumer price index",
+      title: "تراجع معدّل التضخم", titleEn: "Inflation eases", line: (o) => `التضخم ${o.cpi.toFixed(1)}٪`, lineEn: (o) => `Inflation ${o.cpi.toFixed(1)}%`,
+      tag: "بيئة مريحة للأسهم وأدوات الدخل الثابت.", tagEn: "A comfortable environment for stocks and fixed income.",
+      brief: ["تراجع معدّل التضخم.","هذا يخفّف الضغط ويقرّب خفض الفائدة، فقد ترتاح الأسهم وأدوات الدخل الثابت.","راجع محفظتك في ضوء هذا قبل أن تقرّر."],
+      briefEn: ["Inflation eased.","This relieves pressure and brings a rate cut closer, so stocks and fixed income may find relief.","Review your portfolio in light of this before you decide."],
+      mech: { sukuk: "تراجع التضخم يحفظ قيمة الكوبون الثابت", stocks: "قرب خفض الفائدة يرفع قيمة الأرباح المستقبلية", gold: "تقلّ الحاجة للذهب كتحوّط تضخّمي" },
+      mechEn: { sukuk: "easing inflation preserves the value of a fixed coupon", stocks: "a nearer rate cut raises the value of future earnings", gold: "the need for gold as an inflation hedge falls" } },
+    { id: "recession", fire: (o) => o.gdp < 0 && o.mom < 0, icon: "🌩️", color: "#ff6b8a", src: "St. Louis Fed Research", ref: "Real GDP — النمو الحقيقي", refEn: "Real GDP — real growth",
+      title: "انكماش الناتج المحلي", titleEn: "GDP contraction", line: (o) => `النمو ${o.gdp.toFixed(1)}٪`, lineEn: (o) => `Growth ${o.gdp.toFixed(1)}%`,
+      tag: "المخاطر مرتفعة؛ الملاذات الآمنة تصمد.", tagEn: "Risk is elevated; safe havens hold up.",
+      brief: ["تشير بيانات الناتج المحلي إلى انكماش اقتصادي.","في مثل هذه الأوقات تهبط الأصول الخطرة معًا، بينما تصمد الملاذات مثل الذهب والنقد.","فكّر في مستوى المخاطرة في محفظتك قبل أن تقرّر."],
+      briefEn: ["GDP data points to an economic contraction.","At times like these, risky assets fall together, while havens such as gold and cash hold up.","Think about your portfolio's risk level before you decide."],
+      mech: { gold: "الذهب ملاذ آمن في أوقات الخوف", cash: "النقد لا يهبط اسميًا فيصمد", stocks: "الأسهم الأعلى مخاطرة تُباع أولًا", energy: "الطلب يتراجع فتتأثّر الطاقة" },
+      mechEn: { gold: "gold is a safe haven in fearful times", cash: "cash doesn't fall in nominal terms, so it holds", stocks: "higher-risk stocks are sold first", energy: "demand falls so energy is hit" } },
+    { id: "boom", fire: (o) => o.gdp > 2 && o.mom > .5, icon: "🚀", color: "#2fe6a4", src: "St. Louis Fed Research", ref: "Real GDP — النمو الحقيقي", refEn: "Real GDP — real growth",
+      title: "نمو اقتصادي قوي", titleEn: "Strong economic growth", line: (o) => `النمو ${o.gdp.toFixed(1)}٪`, lineEn: (o) => `Growth ${o.gdp.toFixed(1)}%`,
+      tag: "المدّ يرفع معظم الأصول الخطرة.", tagEn: "A rising tide lifts most risky assets.",
+      brief: ["تُظهر بيانات الناتج المحلي نموًّا قويًّا.","النمو غالبًا يرفع الأصول الخطرة كالأسهم، لكن القطاعات الحسّاسة للفائدة قد تتخلّف إن رافق النموَّ تشديدٌ نقدي.","انتبه ألّا يقودك التفاؤل إلى تركيز مفرط قبل أن تقرّر."],
+      briefEn: ["GDP data shows strong growth.","Growth usually lifts risky assets like stocks, but rate-sensitive sectors may lag if the growth comes with monetary tightening.","Be careful not to let optimism push you into over-concentration before you decide."],
+      mech: { stocks: "النمو يرفع أرباح الشركات فترتفع الأسهم", realestate: "العقار حسّاس للفائدة، فقد يتخلّف عن النمو إذا رافقه تشديد نقدي", sukuk: "أدوات الدخل الثابت تتخلّف حين ترتفع العوائد" },
+      mechEn: { stocks: "growth lifts corporate earnings so stocks rise", realestate: "real estate is rate-sensitive, so it may lag growth if tightening accompanies it", sukuk: "fixed-income instruments lag when yields rise" } },
+    { id: "bank", fire: (o) => o.quarter && o.rate >= 4.5, icon: "🏦", color: "#5a9dff", src: "FRED", ref: "FEDFUNDS — سعر الفائدة الفيدرالي", refEn: "FEDFUNDS — U.S. federal funds rate",
+      title: "بيئة فائدة مرتفعة للبنوك", titleEn: "High-rate environment for banks", line: (o) => `الفائدة ${o.rate.toFixed(2)}٪`, lineEn: (o) => `Rates ${o.rate.toFixed(2)}%`,
+      tag: "هوامش البنوك تتوسّع مع ارتفاع الفائدة، لكن أثرها على المؤشر يعتمد على بقيّة القطاعات.", tagEn: "Bank margins widen as rates rise, but the index impact depends on the other sectors.",
+      brief: ["تبقى الفائدة عند مستوى مرتفع لفترة ممتدّة.","هذا يوسّع هوامش البنوك، لكن الفائدة المرتفعة نفسها تضغط قطاعات أخرى فقد لا يرتفع المؤشر ككل.","فكّر في الأثر المتوازن على السوق قبل أن تقرّر."],
+      briefEn: ["Rates stay high for an extended period.","This widens bank margins, but the high rates themselves weigh on other sectors, so the index as a whole may not rise.","Think about the balanced impact on the market before you decide."],
+      mech: { stocks: "هوامش البنوك تتّسع مع الفائدة، لكن الفائدة المرتفعة تضغط قطاعات أخرى فيبقى أثر المؤشر متوازنًا" },
+      mechEn: { stocks: "bank margins widen with rates, but high rates weigh on other sectors so the index impact stays balanced" } },
+    { id: "tech", fire: (o) => o.quarter && o.rate < 5, icon: "💡", color: "#a97bff", src: "FRED", ref: "FEDFUNDS — سعر الفائدة الفيدرالي", refEn: "FEDFUNDS — U.S. federal funds rate",
+      title: "فائدة معتدلة تدعم النمو", titleEn: "Moderate rates support growth", line: (o) => `الفائدة ${o.rate.toFixed(2)}٪`, lineEn: (o) => `Rates ${o.rate.toFixed(2)}%`,
+      tag: "أسهم النمو تقود حين تكون الفائدة معتدلة.", tagEn: "Growth stocks lead when rates are moderate.",
+      brief: ["تنخفض الفائدة إلى مستوى معتدل.","أسهم النمو تعتمد على أرباح مستقبلية، فتزدهر حين تكون الفائدة معتدلة وتتأثّر بشدّة حين ترتفع.","انتبه لحسّاسية أسهم النمو للفائدة قبل أن تقرّر."],
+      briefEn: ["Rates fall to a moderate level.","Growth stocks rely on future earnings, so they thrive when rates are moderate and suffer sharply when rates rise.","Mind how sensitive growth stocks are to rates before you decide."],
+      mech: { stocks: "الفائدة المعتدلة ترفع أسهم النمو", energy: "قد يتخلّف القطاع الدفاعي عن موجة النمو" },
+      mechEn: { stocks: "moderate rates lift growth stocks", energy: "the defensive sector may lag the growth wave" } },
+    { id: "correction", fire: (o) => o.mom < -6, icon: "⚠️", color: "#ff6b8a", src: "St. Louis Fed Research", ref: "مؤشرات الأسهم (FRED) — مشتقّ من حركة السوق", refEn: "Equity indices (FRED) — derived from market movement",
+      title: "تصحيح في السوق", titleEn: "Market correction", line: (o) => `المؤشر ${o.tasi.toFixed(0)}`, lineEn: (o) => `Index ${o.tasi.toFixed(0)}`,
+      tag: "هبوط واسع؛ التنويع يخفّف الأثر.", tagEn: "A broad drop; diversification softens the blow.",
+      brief: ["يشهد السوق تصحيحًا وهبوطًا واسعًا.","غالبًا تهبط القطاعات معًا، والتنويع بين أصول مختلفة يخفّف الأثر لا يمنعه.","راجع مدى تركّز محفظتك قبل أن تقرّر."],
+      briefEn: ["The market is undergoing a correction and a broad decline.","Sectors often fall together, and diversifying across different assets softens the impact rather than preventing it.","Review how concentrated your portfolio is before you decide."],
+      mech: { gold: "الذهب أحيانًا يصمد حين تهبط الأسهم", cash: "النقد يحمي رأس المال في الهبوط", stocks: "الأسهم الأكثر ازدحامًا تهبط أولًا", sukuk: "أدوات الدخل الثابت أقل تقلّبًا" },
+      mechEn: { gold: "gold sometimes holds up when stocks fall", cash: "cash protects capital in a downturn", stocks: "the most crowded stocks fall first", sukuk: "fixed-income instruments are less volatile" } },
+    { id: "vision", fire: () => true, icon: "🏗️", color: "#3fe0ff", src: "EIA", ref: "Brent Spot — سعر خام برنت الفوري", refEn: "Brent Spot — Brent crude spot price",
+      title: "إيراد النفط يدعم الإنفاق", titleEn: "Oil revenue supports spending", line: (o) => `برنت ${o.oil.toFixed(0)}$ يسند الإنفاق`, lineEn: (o) => `Brent $${o.oil.toFixed(0)} underpins spending`,
+      tag: "العقار والقطاعات المرتبطة بالإنفاق أقرب للاستفادة.", tagEn: "Real estate and spending-linked sectors are best placed to benefit.",
+      brief: ["يدعم إيراد النفط مستوى الإنفاق في الاقتصاد.","الإنفاق غالبًا يصل أولًا إلى العقار والقطاعات المرتبطة به.","فكّر أيّ أصولك أقرب لهذا الإنفاق قبل أن تقرّر."],
+      briefEn: ["Oil revenue supports the level of spending in the economy.","Spending usually reaches real estate and its related sectors first.","Consider which of your assets is closest to this spending before you decide."],
+      mech: { realestate: "الإنفاق يحطّ على الأرض والمباني أولًا", stocks: "ميزانيات المشاريع تتدفّق للشركات المرتبطة", energy: "المشاريع الكبرى ترفع الطلب على الطاقة" },
+      mechEn: { realestate: "spending lands on land and buildings first", stocks: "project budgets flow to the related companies", energy: "large projects raise demand for energy" } },
+  ];
+
+  function obs(i, mom) {
+    const k = clamp(i, 0, 47), p = Math.max(0, k - 1);
+    return { i: k, period: MONTHS[k], rate: MACRO.rate[k], cpi: MACRO.cpi[k], oil: MACRO.brent[k], gdp: MACRO.gdp[k], mom,
+      tasi: LEVELS.stocks.levels[k], dRate: MACRO.rate[k] - MACRO.rate[p], dCpi: MACRO.cpi[k] - MACRO.cpi[p],
+      dOil: ((MACRO.brent[k] - MACRO.brent[p]) / MACRO.brent[p]) * 100, quarter: (k % 3) === 0 };
+  }
+  const pickScenario = (o, used) => SCENARIOS.find((s) => s.id !== used && s.fire(o)) || SCENARIOS[SCENARIOS.length - 1];
+  const price = (id, i) => id === "cash" ? 100 : LEVELS[id].levels[clamp(i, 0, 47)];
+  const monthRet = (id, i) => id === "cash" ? MACRO.rate[clamp(i, 0, 47)] / 12 : (price(id, i + 1) / price(id, i) - 1) * 100;
+
+  function buildExplain(scenario, moves, changePct, before, after, mostlyCash, meta) {
+    const nameOf = (id) => (id === "cash" ? cashName() : (AMAP[id] ? aName(AMAP[id]) : id));
+    const lines = []; const notes = []; const m = meta || {};
+    if (moves.length === 0 || mostlyCash) {
+      lines.push(LS("You kept most of your money in cash this round, so the market barely moved your portfolio.",
+                    "احتفظتَ بأغلب أموالك نقدًا هذه الدورة، فلم يتحرّك السوق كثيرًا في محفظتك."));
+      notes.push(LS("Cash protects your capital but misses any upside, and with inflation its purchasing power slowly erodes. That's a trade-off, not a mistake.",
+                    "النقد يحمي رأس المال لكنه يفوّت أي صعود، ومع التضخم تتآكل قيمته الشرائية ببطء. هذه مقايضة، لا خطأ."));
+      return { changePct, lines, notes };
+    }
+    const sorted = [...moves].sort((a, b) => Math.abs(b.r) - Math.abs(a.r));
+    const top = sorted[0]; const mech = (isAr() ? scenario.mech : scenario.mechEn) || {};
+    const dir = LS(top.r >= 0 ? "rose" : "fell", top.r >= 0 ? "ارتفع" : "انخفض");
+    const because = mech[top.id] ? LS(` because ${mech[top.id]}.`, ` لأن ${mech[top.id]}.`) : ".";
+    lines.push(LS(`${nameOf(top.id)} ${dir} ${pct(top.r)} — the biggest mover in your portfolio${because}`,
+                  `${nameOf(top.id)} ${dir} ${pct(top.r)} — وهو الأكثر تأثيرًا في محفظتك${because}`));
+    const opp = sorted.find((x) => Math.sign(x.r) !== Math.sign(top.r) && Math.abs(x.r) > .3);
+    if (opp) { const od = LS(opp.r >= 0 ? "rose" : "fell", opp.r >= 0 ? "ارتفع" : "انخفض");
+      lines.push(LS(`By contrast ${nameOf(opp.id)} ${od} ${pct(opp.r)} — different assets reacted in opposite directions, and that's the essence of diversification.`,
+                    `في المقابل ${nameOf(opp.id)} ${od} ${pct(opp.r)} — أصولٌ مختلفة تفاعلت باتجاهين متعاكسين، وهذا جوهر التنويع.`)); }
+    const netDir = LS(changePct >= 0 ? "rose" : "fell", changePct >= 0 ? "ارتفعت" : "تراجعت");
+    lines.push(LS(`Bottom line: your wealth ${netDir} ${pct(changePct)}.`,
+                  `المحصّلة: ثروتك ${netDir} ${pct(changePct)}.`));
+    const topW = top.w && after ? top.w / (before || after) : 0;
+    if (m.heldCount <= 1) notes.push(LS(`Your portfolio relies on a single asset, so your result is entirely tied to its movement. Concentration multiplies both opportunity and risk — is this level of volatility comfortable for you?`,
+                                        `محفظتك تعتمد على أصل واحد فقط، فنتيجتك مرتبطة كليًّا بحركته. التركيز يضاعف الفرصة والخطر معًا — هل هذا المستوى من التذبذب مريح لك؟`));
+    else if (topW > 0.5) notes.push(LS(`More than half of your portfolio is in ${nameOf(top.id)}, so it drives your result. When one asset dominates, diversification matters less — notice how that played out today.`,
+                                       `أكثر من نصف محفظتك في ${nameOf(top.id)}، فهو يقود نتيجتك. حين يهيمن أصل واحد يقلّ أثر التنويع — لاحظ كيف انعكس ذلك اليوم.`));
+    if (typeof m.div === "number") {
+      if (m.div < 35) notes.push(LS(`Your diversification score is low (${m.div.toFixed(0)}). Diversifying across assets that don't fall together softens volatility, it doesn't prevent losses.`,
+                                    `مؤشر التنويع لديك منخفض (${m.div.toFixed(0)}). التنويع بين أصول لا تهبط معًا يخفّف حدّة التذبذب، لا يمنع الخسارة.`));
+      else if (m.div > 70) notes.push(LS(`Your portfolio is well diversified (diversification ${m.div.toFixed(0)}). This calms volatility but can also soften big gains — a familiar trade-off.`,
+                                         `محفظتك متنوّعة جيّدًا (تنويع ${m.div.toFixed(0)}). هذا يهدّئ التقلّب لكنه قد يخفّف المكاسب الكبيرة أيضًا — مقايضة معتادة.`));
+    }
+    if (typeof m.risk === "number") {
+      if (m.risk > 66) notes.push(LS(`Your risk level is high (${m.risk.toFixed(0)}) because you're concentrated in volatile assets. Watch whether that suits your goal and tolerance.`,
+                                     `مستوى المخاطرة مرتفع (${m.risk.toFixed(0)}) بسبب تركّزك في أصول متقلّبة. راقب هل يناسب ذلك هدفك ومدى تحمّلك.`));
+      else if (m.risk < 30 && changePct < 0) notes.push(LS(`Despite the loss, your risk is low (${m.risk.toFixed(0)}) — defensive assets limit the downside as much as they limit the upside.`,
+                                                          `رغم الخسارة، مخاطرتك منخفضة (${m.risk.toFixed(0)}) — الأصول الدفاعية تحدّ من الهبوط بقدر ما تحدّ من الصعود.`));
+    }
+    if (scenario.tag) notes.push(LS(`Going forward: ${scenario.tagEn} Understand the relationship, then decide for yourself.`,
+                                    `للمستقبل: ${scenario.tag} افهم العلاقة، ثم قرّر بنفسك.`));
+    notes.push(LS("A question worth pondering: did your result come from your own allocation, or from the market's movement alone?",
+                  "سؤال يستحقّ التأمّل: هل جاءت نتيجتك من توزيعك أنت، أم من حركة السوق وحدها؟"));
+    return { changePct, lines, notes };
+  }
+
+  const KB = [
+    { k: ["فائدة","الفائدة","الريبو","ترفع الفائدة","رفع الفائدة","سعر الفائدة"], kEn: ["interest","rate","rates","repo","hike","interest rate"], a: "الفائدة هي كلفة اقتراض المال. حين ترتفع يصبح التمويل أغلى فيتباطأ الإنفاق، ويضغط ذلك غالبًا على العقار والأسهم عالية النمو، بينما قد تتّسع هوامش البنوك.", aEn: "Interest is the cost of borrowing money. When it rises, financing gets more expensive and spending slows, which usually weighs on real estate and high-growth stocks, while bank margins may widen.", more: "السبب أن الفائدة الأعلى ترفع «معدّل الخصم» الذي تُقيَّم به الأرباح المستقبلية، فتنخفض القيمة الحالية للأصول التي تعتمد على نمو بعيد كالتقنية. كما ترفع أقساط التمويل العقاري فيقلّ الطلب. البنوك تستفيد لأن الفارق بين فائدة الإقراض والودائع يتّسع.", moreEn: "The reason is that higher rates raise the “discount rate” used to value future earnings, so the present value of assets that rely on distant growth (like tech) falls. They also raise mortgage payments, so demand drops. Banks benefit because the gap between lending and deposit rates widens.", src: "FRED — FEDFUNDS" },
+    { k: ["تضخم","التضخم","الأسعار ترتفع","غلاء"], kEn: ["inflation","prices rising","price rise","cost of living"], a: "التضخم هو ارتفاع الأسعار عبر الزمن، فيقلّ ما يشتريه الريال. يؤذي النقد وأدوات الدخل الثابت لأن قيمتها تتآكل، ويميل بعضهم للذهب كتحوّط.", aEn: "Inflation is the rise in prices over time, so a riyal buys less. It hurts cash and fixed-income instruments because their value erodes, and some lean toward gold as a hedge.", more: "يُقاس التضخم بمؤشر أسعار المستهلك (CPI). حين يرتفع، يميل البنك المركزي لرفع الفائدة لكبحه، وهذا بدوره يؤثّر على كل الأصول. الأصول «الحقيقية» كالذهب والعقار تحتفظ بقيمتها أفضل من النقد في موجات التضخم.", moreEn: "Inflation is measured by the consumer price index (CPI). When it rises, the central bank tends to raise rates to curb it, which in turn affects all assets. “Real” assets like gold and real estate hold their value better than cash during inflation waves.", src: "BLS — CPI-U" },
+    { k: ["ذهب","الذهب","المعادن"], kEn: ["gold","precious metals","metals"], a: "الذهب أصلٌ دفاعي لا يدرّ دخلًا، لكنه يحفظ القيمة في أوقات التضخم أو الخوف. يرتفع غالبًا حين تهبط الأصول الخطرة، لذا يُستخدم للموازنة.", aEn: "Gold is a defensive asset that pays no income, but it preserves value in times of inflation or fear. It often rises when risky assets fall, so it's used to balance a portfolio.", more: "سعر الذهب يتأثّر عكسيًّا بالفائدة الحقيقية: حين ترتفع الفائدة بلا تضخم، تقلّ جاذبيته لأنه لا يعطي عائدًا. وحين يشتدّ الخوف أو يضعف الدولار يرتفع الطلب عليه كملاذ. تقلّبه ليس صفرًا رغم صفته الدفاعية.", moreEn: "Gold's price moves inversely with real interest rates: when rates rise without inflation, its appeal fades because it yields nothing. When fear intensifies or the dollar weakens, demand for it as a haven rises. Its volatility isn't zero despite its defensive reputation.", src: "St. Louis Fed Research (FRED)" },
+    { k: ["بنوك","البنوك","أسهم البنوك","القطاع المصرفي"], kEn: ["banks","bank stocks","banking sector","banking"], a: "أرباح البنوك تعتمد على الفارق بين فائدة الإقراض وفائدة الودائع. حين ترتفع الفائدة يتّسع هذا الهامش غالبًا فتتحسّن أرباحها.", aEn: "Bank profits depend on the gap between lending rates and deposit rates. When rates rise, this margin usually widens, so their profits improve.", more: "هذا الفارق يُسمّى «صافي هامش الفائدة». لكنه ليس القصّة كاملة: في الركود قد تتعثّر القروض فترتفع المخصّصات وتنخفض الأرباح رغم اتّساع الهامش. في محاكاتنا يظهر أثر البنوك ضمن مؤشر الأسهم لأنها من أكبر مكوّناته.", moreEn: "This gap is called the “net interest margin.” But it's not the whole story: in a recession loans can default, so provisions rise and profits fall despite a wider margin. In our simulation the banks' effect shows up within the equity index because they're one of its largest components.", src: "FRED — FEDFUNDS" },
+    { k: ["عقار","العقار","العقارات","الإسكان"], kEn: ["real estate","property","housing","real-estate"], a: "العقار حسّاس جدًّا للفائدة لأن معظم الشراء يتمّ بتمويل. الفائدة المرتفعة ترفع الأقساط فيقلّ الطلب، والمنخفضة تنشّطه.", aEn: "Real estate is very sensitive to interest rates because most purchases are financed. High rates raise payments so demand falls, while low rates stimulate it.", more: "إلى جانب الفائدة، يتأثّر العقار بالإنفاق الحكومي والنمو السكّاني والمشاريع الكبرى. سيولته أقل من الأسهم (البيع يأخذ وقتًا)، وتقلّبه في السوق المدرج أعلى من متوسّط السوق. لذا يُنظر إليه كأصل طويل الأجل.", moreEn: "Beyond rates, real estate is affected by government spending, population growth, and large projects. It's less liquid than stocks (selling takes time), and its listed volatility is above the market average. So it's viewed as a long-term asset.", src: "St. Louis Fed Research" },
+    { k: ["نفط","النفط","برنت","الطاقة","البترول"], kEn: ["oil","brent","energy","petroleum","crude"], a: "النفط محرّك رئيسي لاقتصاد نفطي: ارتفاعه يرفع إيرادات شركات الطاقة والإيراد الحكومي، وهبوطه يعكس ذلك. لكن غلاء الطاقة يرفع تكاليف قطاعات أخرى.", aEn: "Oil is a main engine of an oil economy: a rise lifts energy-company revenues and government revenue, and a fall reverses that. But expensive energy raises costs for other sectors.", more: "أسعار النفط تتحرّك بالعرض (قرارات أوبك+) والطلب (نمو الاقتصاد العالمي). ارتفاعها يوسّع الميزانية الحكومية فينشّط الإنفاق والمشاريع، ما ينعكس غير مباشر على العقار والبنوك. أما قطاعات كالطيران والصناعة فترتفع تكاليفها.", moreEn: "Oil prices move with supply (OPEC+ decisions) and demand (global economic growth). A rise widens the government budget, stimulating spending and projects, which indirectly benefits real estate and banks. Sectors like aviation and industry, however, see their costs rise.", src: "EIA — Brent Spot" },
+    { k: ["مخاطرة","المخاطرة","الخطر","الفرق بين المخاطرة والعائد","مخاطر","العائد"], kEn: ["risk","reward","risk vs return","return","risk and return"], a: "المخاطرة هي مدى تذبذب قيمة استثمارك صعودًا وهبوطًا. القاعدة العامة: العائد المتوقّع الأعلى يأتي عادةً بمخاطرة أعلى.", aEn: "Risk is how much your investment's value swings up and down. The general rule: higher expected return usually comes with higher risk.", more: "الأصول الدفاعية (النقد، الصكوك) أقل تذبذبًا وأقل عائدًا، والأصول الخطرة (الأسهم، الطاقة) عكسها. لا يوجد عائد مرتفع «مضمون» بلا مخاطرة؛ من يعدك بذلك يخفي الخطر. الموازنة بينهما قرار شخصي يعتمد على هدفك ومدى تحمّلك للتقلّب.", moreEn: "Defensive assets (cash, sukuk) are less volatile and lower-yielding; risky assets (stocks, energy) are the opposite. There's no “guaranteed” high return without risk; anyone who promises that is hiding the risk. Balancing the two is a personal decision based on your goal and tolerance for volatility.", src: "St. Louis Fed Research" },
+    { k: ["تنويع","التنويع","توزيع","توزيع المحفظة","التوزيع"], kEn: ["diversification","diversify","allocation","spread","portfolio allocation"], a: "التنويع يعني توزيع أموالك على أصول لا تتحرّك بنفس الاتجاه، فحين يهبط أحدها قد يصمد غيره. النتيجة أن تذبذب المحفظة ككل يقلّ، وإن كان ذلك لا يمنع الخسارة تمامًا.", aEn: "Diversification means spreading your money across assets that don't move in the same direction, so when one falls another may hold up. The result is that the whole portfolio's volatility drops, though it doesn't prevent losses entirely.", more: "الفكرة أن الأصول ذات «الارتباط» المنخفض لا تهبط معًا في الوقت نفسه، فتتوازن النتائج. التنويع لا يمنع الخسارة ولا يضمن ربحًا، لكنه يقلّل احتمال الخسارة الكبيرة من حدثٍ واحد. تركيز كل المال في أصل واحد يضاعف الفرصة والخطر معًا.", moreEn: "The idea is that assets with low “correlation” don't fall together at the same time, so results balance out. Diversification doesn't prevent losses or guarantee profit, but it reduces the chance of a large loss from a single event. Concentrating all your money in one asset multiplies both opportunity and risk.", src: "St. Louis Fed Research" },
+    { k: ["صكوك","الصكوك","سندات","السندات","دخل ثابت"], kEn: ["sukuk","bonds","fixed income","fixed-income","bond"], a: "الصكوك والسندات أدوات دخل ثابت تدفع عائدًا محدّدًا، فهي أقل تذبذبًا من الأسهم. لكنها حسّاسة للفائدة.", aEn: "Sukuk and bonds are fixed-income instruments that pay a set return, so they're less volatile than stocks. But they're sensitive to interest rates.", more: "حين ترتفع الفائدة تنخفض قيمة الصكوك القديمة لأن الإصدارات الجديدة تعطي عائدًا أعلى، فيبيعها المستثمرون بخصم — والعكس صحيح عند خفض الفائدة. لذا رغم أنها «دخل ثابت»، سعرها في السوق يتحرّك عكس اتجاه الفائدة.", moreEn: "When rates rise, the value of older sukuk falls because new issues offer a higher return, so investors sell them at a discount — and the opposite is true when rates fall. So although they're “fixed income,” their market price moves opposite to the direction of rates.", src: "FRED — سندات الخزانة", srcEn: "FRED — Treasury Bonds" },
+    { k: ["صناديق","الصناديق","صناديق الاستثمار","صندوق"], kEn: ["funds","mutual funds","fund","investment funds"], a: "صناديق الاستثمار تجمع أموال عدّة مستثمرين في سلّة متنوّعة يديرها مختصّون. هذا يوفّر تنويعًا جاهزًا وتذبذبًا أقل، مقابل رسوم إدارة تُقتطع من العائد.", aEn: "Mutual funds pool money from many investors into a diversified basket managed by professionals. This provides ready-made diversification and lower volatility, in exchange for management fees deducted from the return.", more: "هناك صناديق نشطة (يختار مديرها الأصول ويحاول التفوّق على السوق) وصناديق مؤشّرة (تتبع السوق بتكلفة أقل). مناسبة لمن يريد توزيعًا واسعًا دون إدارة كل أصل بنفسه. الرسوم تؤثّر على العائد الصافي على المدى الطويل.", moreEn: "There are active funds (whose manager picks assets and tries to beat the market) and index funds (which track the market at lower cost). They suit anyone who wants broad allocation without managing each asset themselves. Fees affect the net return over the long term.", src: "FRED — سلّة متنوّعة", srcEn: "FRED — Diversified Basket" },
+    { k: ["محفظتي","قيمة محفظتي","تغيّرت قيمة","لماذا تغيّرت","خسرت","ربحت","محفظة"], kEn: ["my portfolio","portfolio value","value changed","why changed","lost","gained","portfolio"], a: "قيمة محفظتك = مجموع قيمة أصولك بأسعار اليوم + النقد. تتغيّر حين تتحرّك أسعار ما تملكه: كلّما زاد وزن أصلٍ تحرّك بقوّة، زاد أثره عليها.", aEn: "Your portfolio value = the sum of your assets at today's prices + cash. It changes as the prices of what you own move: the larger the weight of an asset that moves sharply, the greater its impact.", more: "أثر كل أصل = وزنه في المحفظة × نسبة تغيّر سعره. لهذا قد يرتفع أصل تملك القليل منه فلا يظهر أثره، بينما يحرّك أصلٌ كبير الوزن محفظتك كلها. راجع لوحة التوزيع لترى أيّ أصل يقود النتيجة اليوم.", moreEn: "Each asset's impact = its portfolio weight × its price change. That's why an asset you hold little of can rise without showing much effect, while a large-weight asset moves your whole portfolio. Check the allocation panel to see which asset drives today's result.", src: "FRED — مؤشر الأسهم", srcEn: "FRED — Equity Index" },
+    { k: ["ركود","الركود","أزمة","الكساد"], kEn: ["recession","crisis","downturn","depression"], a: "الركود تباطؤ اقتصادي واسع ينكمش فيه النشاط والأرباح. تهبط الأصول الخطرة معًا غالبًا، بينما تصمد الملاذات كالذهب والنقد نسبيًّا.", aEn: "A recession is a broad economic slowdown in which activity and profits contract. Risky assets usually fall together, while havens like gold and cash hold up relatively well.", more: "يُعرّف الركود تقنيًّا بانكماش الناتج المحلي فترتين متتاليتين. في هذه المراحل يرتفع «الارتباط» بين الأصول الخطرة فتهبط جماعةً، ما يجعل التنويع بينها أقل فاعلية، ويزيد أهمّية وجود أصول دفاعية. مستوى مخاطرة محفظتك يصبح أكثر أهمّية.", moreEn: "A recession is technically defined as two consecutive quarters of GDP contraction. In these phases, “correlation” among risky assets rises so they fall as a group, which makes diversifying among them less effective and raises the importance of holding defensive assets. Your portfolio's risk level becomes more important.", src: "St. Louis Fed Research — Real GDP" },
+  ];
+  function answerRisk(q, ctx) {
+    const t = (q || "").trim().toLowerCase();
+    if (!t) return { short: LS("Type your question about the current event or your portfolio, and I'll explain the economic relationship.", "اكتب سؤالك عن الحدث الحالي أو محفظتك، وسأشرح لك العلاقة الاقتصادية."), more: null, src: null };
+    let best = null, score = 0;
+    for (const item of KB) { let s = 0; const keys = (item.k || []).concat(item.kEn || []); for (const key of keys) if (t.includes(String(key).toLowerCase())) s += key.length; if (s > score) { score = s; best = item; } }
+    if (best) return { short: LS(best.aEn, best.a), more: LS(best.moreEn, best.more), src: LS(best.srcEn || best.src, best.src) };
+    if (ctx && (t.includes("الحدث") || t.includes("يحدث") || t.includes("الآن") || t.includes("السوق") || t.includes("event") || t.includes("happening") || t.includes("market") || t.includes("now")))
+      return { short: LS(`${ctx.title}: ${ctx.tag} This is a general relationship to help you think — the decision remains yours alone.`, `${ctx.title}: ${ctx.tag} هذه علاقة عامة تساعدك على التفكير — القرار يبقى لك وحدك.`), more: null, src: ctx.src || "FRED" };
+    return { short: LS("I can explain concepts like: interest rates, inflation, gold, banks, real estate, oil, risk, diversification, sukuk, or why your portfolio value changed. Try phrasing your question around one of them.", "يمكنني شرح مفاهيم مثل: الفائدة، التضخم، الذهب، البنوك، العقار، النفط، المخاطرة، التنويع، الصكوك، أو سبب تغيّر قيمة محفظتك. جرّب صياغة سؤالك حول أحدها."), more: null, src: null };
+  }
+  function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+
+  const SUGGESTIONS = [
+    { ar: "ماذا يعني ارتفاع الفائدة؟",  en: "What does a rate hike mean?" },
+    { ar: "كيف يؤثّر التضخم على الذهب؟", en: "How does inflation affect gold?" },
+    { ar: "ما الفرق بين المخاطرة والعائد؟", en: "What's the difference between risk and return?" },
+    { ar: "لماذا تغيّرت قيمة محفظتي؟",   en: "Why did my portfolio value change?" },
+  ];
+  const BUDGETS = [10000, 50000, 100000];
+
+  /* ─── state ─── */
+  let S = null, root = null, opts = null, audioCtx = null, toastTimer = null;
+  function init() {
+    S = { screen: "budget", budget: 50000, customBudget: "", chosen: [], i: 0, mom: 0, used: null,
+      cash: 0, units: {}, track: [], flash: {}, muted: false, showDetail: false, briefOpen: true,
+      explain: null, askOpen: false, chat: [], draft: "", toast: null, _focusDraft: false };
+  }
+
+  function derive() {
+    const o = obs(S.i, S.mom);
+    const scenario = pickScenario(o, S.used);
+    const holdings = { cash: S.cash };
+    for (const a of ASSETS) holdings[a.id] = (S.units[a.id] || 0) * price(a.id, o.i);
+    const netWorth = Object.values(holdings).reduce((s, v) => s + v, 0);
+    const start = S.budget;
+    const pl = netWorth - start;
+    const weights = {}; for (const kk in holdings) weights[kk] = netWorth > 0 ? holdings[kk] / netWorth : 0;
+    let wv = (weights.cash || 0) * VOL.cash; for (const a of ASSETS) wv += (weights[a.id] || 0) * VOL[a.id];
+    const hhi = Object.values(weights).reduce((s, w) => s + w * w, 0);
+    const risk = clamp((wv / 20) * 100 * (0.7 + hhi * 0.6), 0, 100);
+    const invAssets = S.chosen.length ? S.chosen : ASSETS.map((a) => a.id);
+    const held = invAssets.filter((id) => (weights[id] || 0) > 0.005);
+    const ws = invAssets.map((id) => weights[id] || 0);
+    const tot = ws.reduce((s, w) => s + w, 0) || 1;
+    const norm = ws.map((w) => w / tot);
+    const dhhi = norm.reduce((s, w) => s + w * w, 0);
+    const n = invAssets.length || 1;
+    const divScore = clamp(((1 - dhhi) / (1 - 1 / n || 1)) * 100, 0, 100);
+    const accent = scenario ? scenario.color : "#5a9dff";
+    return { o, scenario, holdings, netWorth, start, pl, weights, risk, invAssets, held, divScore, accent };
+  }
+
+  function beep(type) {
+    if (S.muted) return;
+    if (typeof window !== "undefined" && window.__rrHearing) return; // Hearing Assist: no decorative audio
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const ac = audioCtx; if (ac.state === "suspended") ac.resume();
+      const m = { tap: [440, .05, "triangle"], buy: [523, .12, "sine", 660], sell: [420, .12, "sine", 300],
+        next: [330, .22, "square", 550], up: [523, .3, "sine", 784], down: [340, .3, "sine", 190], win: [659, .5, "triangle", 988] };
+      const p = m[type] || m.tap; const f = p[0], d = p[1], t = p[2], sw = p[3];
+      const os = ac.createOscillator(), g = ac.createGain(); os.type = t; os.frequency.setValueAtTime(f, ac.currentTime);
+      if (sw) os.frequency.exponentialRampToValueAtTime(sw, ac.currentTime + d);
+      g.gain.setValueAtTime(.05, ac.currentTime); g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d);
+      os.connect(g); g.connect(ac.destination); os.start(); os.stop(ac.currentTime + d);
+    } catch (e) {}
+  }
+  function notify(text, kind) {
+    const id = Date.now(); S.toast = { text, kind: kind || "info", id }; render();
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (S.toast && S.toast.id === id) { S.toast = null; render(); } }, 2600);
+  }
+
+  /* ─── actions ─── */
+  function pickBudget(b) { S.budget = b; S.customBudget = ""; beep("tap"); render(); }
+  function onCustomBudget(el) {
+    const v = (el.value || "").replace(/[^\d]/g, ""); el.value = v;
+    S.customBudget = v; if (v) S.budget = clamp(+v, 1000, 100000000);
+    root.querySelectorAll(".sim-bcard").forEach((c) => c.classList.toggle("on", !v && +c.dataset.b === S.budget));
+    const inp = root.querySelector("#sim-custom"); if (inp) inp.classList.toggle("on", !!v);
+  }
+  function gotoPick() { beep("next"); S.screen = "pick"; render(); }
+  function gotoBudget() { beep("tap"); S.screen = "budget"; render(); }
+  function toggleChosen(id) { beep("tap"); S.chosen = S.chosen.includes(id) ? S.chosen.filter((x) => x !== id) : [...S.chosen, id]; render(); }
+  function beginSim() {
+    if (S.chosen.length === 0) return;
+    beep("next"); S.cash = S.budget; S.units = {}; S.track = [S.budget]; S.i = 0; S.mom = 0; S.used = null;
+    S.explain = null; S.briefOpen = true; S.screen = "market"; render();
+  }
+  function trade(id, amount) {
+    const d = derive(); const p = price(id, d.o.i);
+    if (amount > 0) { const spend = Math.min(amount, S.cash); if (spend < 1) { notify(LS("Not enough cash", "لا يوجد نقد كافٍ"), "warn"); return; } S.units[id] = (S.units[id] || 0) + spend / p; S.cash -= spend; beep("buy"); }
+    else { const cur = (S.units[id] || 0) * p; const sell = Math.min(-amount, cur); if (sell < 1) { notify(LS("You don't have enough to sell", "لا تملك ما يكفي للبيع"), "warn"); return; } S.units[id] = (S.units[id] || 0) - sell / p; S.cash += sell; beep("sell"); }
+    render();
+  }
+  function tradePct(id, frac) { const d = derive(); trade(id, d.netWorth * frac); }
+  function sellAll(id) { const d = derive(); const cur = (S.units[id] || 0) * price(id, d.o.i); if (cur < 1) return; S.units[id] = 0; S.cash += cur; beep("sell"); render(); }
+  function setWeight(id, targetPct) {
+    const d = derive(); const targetVal = d.netWorth * (targetPct / 100); const p = price(id, d.o.i);
+    const curVal = (S.units[id] || 0) * p; const diff = targetVal - curVal;
+    if (diff > S.cash + 0.5 && diff > 0) { S.units[id] = (S.units[id] || 0) + S.cash / p; S.cash = 0; }
+    else { S.units[id] = targetVal / p; S.cash -= diff; }
+    render();
+  }
+  function diversify() {
+    const d = derive(); const ids = d.invAssets; const each = d.netWorth / ids.length; const nu = Object.assign({}, S.units);
+    ids.forEach((id) => { nu[id] = each / price(id, d.o.i); });
+    ASSETS.forEach((a) => { if (!ids.includes(a.id)) nu[a.id] = 0; });
+    S.units = nu; S.cash = 0; beep("buy"); notify(LS("Portfolio spread equally", "تم توزيع المحفظة بالتساوي"), "ok"); render();
+  }
+  function advance() {
+    const d = derive(); beep("next"); const before = d.netWorth; const ni = S.i + 1;
+    if (ni > 47) { beep("win"); S.screen = "done"; render(); return; }
+    const after = ASSETS.reduce((s, a) => s + (S.units[a.id] || 0) * price(a.id, ni), S.cash * (1 + MACRO.rate[d.o.i] / 100 / 12));
+    const fl = {}; const moves = [];
+    ASSETS.forEach((a) => {
+      const w = (S.units[a.id] || 0) * price(a.id, d.o.i); const r = monthRet(a.id, d.o.i);
+      if ((S.units[a.id] || 0) > 0 && Math.abs(r) > .1) fl[a.id] = r > 0 ? "up" : "down";
+      if (w > d.netWorth * 0.02) moves.push({ id: a.id, r, w });
+    });
+    S.flash = fl; setTimeout(() => { S.flash = {}; if (S.screen === "market") render(); }, 1200);
+    const changePct = before > 0 ? (after / before - 1) * 100 : 0;
+    // Store the raw inputs (not the rendered strings) so the explanation re-localizes live when language changes.
+    S.explain = { scenario: d.scenario, moves, changePct, before, after, mostlyCash: S.cash > d.netWorth * 0.5, meta: { risk: d.risk, div: d.divScore, heldCount: d.held.length } };
+    S.cash = S.cash * (1 + MACRO.rate[d.o.i] / 100 / 12);
+    S.mom = S.mom * 0.5 + (after / before - 1) * 100;
+    S.used = d.scenario.id; S.track = S.track.concat([after]); S.i = ni; S.briefOpen = true;
+    beep(after >= before ? "up" : "down"); render();
+  }
+  function dismissExplain() { beep("tap"); S.explain = null; render(); }
+  function dismissBrief() { beep("tap"); S.briefOpen = false; render(); }
+  function toggleDetail() { beep("tap"); S.showDetail = !S.showDetail; render(); }
+  function toggleMute() { S.muted = !S.muted; render(); }
+  function openAsk() { beep("tap"); S.askOpen = true; render(); }
+  function closeAsk() { beep("tap"); S.askOpen = false; render(); }
+  function setDraft(v) { S.draft = v; }
+  function askRisk(text) {
+    const q = (text != null ? text : S.draft).trim(); if (!q) return; beep("tap");
+    const d = derive();
+    const wantsMore = /تفاصيل|المزيد|زيادة|اشرح أكثر|وضّح|أكثر|بالتفصيل|فصّل|details|more|explain more|elaborate|in detail/i.test(q);
+    if (wantsMore) {
+      const lastRisk = [...S.chat].reverse().find((m) => m.role === "risk");
+      if (lastRisk && lastRisk.more) {
+        S.chat = S.chat.concat([{ role: "you", text: q }, { role: "risk", text: lastRisk.more, src: lastRisk.src, more: null }]);
+        S.draft = ""; S._focusDraft = true; render(); return;
+      }
+    }
+    const ans = answerRisk(q, { title: LS(d.scenario.titleEn, d.scenario.title), tag: LS(d.scenario.tagEn, d.scenario.tag), src: d.scenario.src });
+    S.chat = S.chat.concat([{ role: "you", text: q }, { role: "risk", text: ans.short, more: ans.more, src: ans.src }]);
+    S.draft = ""; S._focusDraft = true; render();
+  }
+  function expandMsg(idx) { beep("tap"); S.chat = S.chat.map((m, k) => k === idx ? Object.assign({}, m, { text: `${m.text}\n\n${m.more}`, more: null }) : m); render(); }
+  function restart() { beep("tap"); S.screen = "budget"; S.chosen = []; S.budget = 50000; S.customBudget = ""; S.chat = []; S.askOpen = false; S.explain = null; render(); }
+  function exit() { beep("tap"); if (opts && opts.onExit) opts.onExit(); }
+  function finishToDashboard() { beep("win"); const d = derive(); if (opts && opts.onComplete) opts.onComplete({ netWorth: d.netWorth, pl: d.pl, start: d.start, months: S.track.length - 1 }); }
+
+  /* ─── small view helpers ─── */
+  function riseSVG(size, mood) {
+    const c = mood === "up" ? "#4ff0b6" : mood === "down" ? "#ff7d9c" : "#7fb6ff";
+    const gid = "rgo" + Math.random().toString(36).slice(2, 7);
+    return `<svg viewBox="0 0 100 100" width="${size}" height="${size}" style="overflow:visible;flex-shrink:0">
+      <defs><radialGradient id="${gid}"><stop offset="0%" stop-color="#eaf6ff"/><stop offset="55%" stop-color="${c}"/><stop offset="100%" stop-color="#243b6e"/></radialGradient></defs>
+      <circle cx="50" cy="50" r="30" fill="${rgba(c,.14)}" style="animation:sim-pz 2.6s ease-in-out infinite"/>
+      <circle cx="50" cy="50" r="20" fill="url(#${gid})" style="animation:sim-ob ${mood==="idle"?3.4:1.1}s ease-in-out infinite"/>
+      <ellipse cx="50" cy="50" rx="36" ry="11" fill="none" stroke="${rgba(c,.4)}" stroke-width="1.4" style="transform-origin:50px 50px;animation:sim-sp 7s linear infinite"/></svg>`;
+  }
+  function donutSVG(segments, size, label, sub) {
+    const R = size / 2 - 9, C = 2 * Math.PI * R; let acc = 0;
+    const total = segments.reduce((s, x) => s + x.v, 0) || 1;
+    let arcs = "";
+    segments.filter((s) => s.v > 0).forEach((s) => {
+      const frac = s.v / total, dash = `${frac * C} ${C}`, off = -acc * C; acc += frac;
+      arcs += `<circle cx="${size/2}" cy="${size/2}" r="${R}" fill="none" stroke="${s.color}" stroke-width="12" stroke-dasharray="${dash}" stroke-dashoffset="${off}" style="transition:stroke-dasharray .6s,stroke-dashoffset .6s"/>`;
+    });
+    return `<div style="position:relative;width:${size}px;height:${size}px">
+      <svg viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg)">
+        <circle cx="${size/2}" cy="${size/2}" r="${R}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="12"/>${arcs}</svg>
+      <div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center">
+        <div><div style="font-size:22px;font-weight:800">${label}</div><div style="font-size:10px;color:#7f92b8;margin-top:2px">${sub}</div></div></div></div>`;
+  }
+  function sparkSVG(pts, h) {
+    h = h || 60; const w = 300;
+    if (pts.length < 2) return `<div style="height:${h}px"></div>`;
+    const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), sp = hi - lo || 1;
+    const d = pts.map((v, i) => `${(i / (pts.length - 1)) * w},${h - ((v - lo) / sp) * (h - 6) - 3}`).join(" ");
+    const up = pts[pts.length - 1] >= pts[0], c = up ? "#4ff0b6" : "#ff7d9c";
+    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:${h}px;overflow:visible">
+      <polyline points="0,${h} ${d} ${w},${h}" fill="${rgba(up?"#2fe6a4":"#ff4f7e",.1)}" stroke="none"/>
+      <polyline points="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="filter:drop-shadow(0 0 4px ${rgba(c,.6)})"/></svg>`;
+  }
+  function meterHTML(label, v, color) {
+    return `<div style="flex:1;border-radius:16px;padding:12px 12px 14px;background:rgba(10,16,30,.6);border:1px solid rgba(120,180,255,.15)">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:10.5px;font-weight:800;color:#7f92b8">${label}</span><span style="font-size:17px;font-weight:800;color:${color}">${v.toFixed(0)}</span></div>
+      <div style="height:6px;border-radius:6px;background:rgba(255,255,255,.08);margin-top:8px;overflow:hidden"><div style="width:${v}%;height:100%;background:${color};box-shadow:0 0 8px ${color};transition:width .6s cubic-bezier(.16,1,.3,1)"></div></div></div>`;
+  }
+  function backBar(titleText) {
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 16px 2px">
+      <button class="sim-btn" onclick="RRSim.exit()" style="width:34px;height:34px;border-radius:11px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#c3d6f7;font-size:16px">${LS("←","→")}</button>
+      <span style="font-size:10px;font-weight:800;letter-spacing:.14em;color:#7f92b8">${titleText}</span></div>`;
+  }
+
+  /* ─── screen views ─── */
+  function viewBudget() {
+    const cards = BUDGETS.map((b) => {
+      const on = S.budget === b && !S.customBudget;
+      return `<div class="sim-card sim-bcard${on?" on":""}" data-b="${b}" onclick="RRSim.pickBudget(${b})"
+        style="width:120px;padding:22px 12px;border-radius:18px;text-align:center;background:${on?"rgba(79,240,182,.14)":"rgba(12,18,34,.8)"};border:1px solid ${on?"rgba(79,240,182,.6)":"rgba(120,180,255,.18)"};box-shadow:${on?"0 0 30px rgba(79,240,182,.25)":"none"}">
+        <div style="font-size:23px;font-weight:800;direction:ltr">${b.toLocaleString("en-US")}</div><div style="font-size:12px;color:#9fb2d4;margin-top:4px">${LS("SAR","ريال")}</div></div>`;
+    }).join("");
+    return `${backBar(LS("Stage 3 · Investment Simulation","المرحلة ٣ · محاكاة الاستثمار"))}
+      <div style="height:calc(100% - 44px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 22px 24px;text-align:center;animation:sim-fade .5s both">
+      <div style="animation:sim-up .6s both">${riseSVG(64,"idle")}</div>
+      <h1 style="font-size:28px;font-weight:800;margin:16px 0 6px;direction:ltr;background:linear-gradient(100deg,#fff,#7fb6ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">Risk &amp; Rise</h1>
+      <p style="font-size:15px;color:#9fb2d4;margin:0 0 24px;font-weight:600">${LS("How much capital do you want to invest?","كم رأس المال الذي تريد استثماره؟")}</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;animation:sim-up .6s .1s both">${cards}</div>
+      <div style="margin-top:18px;animation:sim-up .6s .2s both">
+        <div style="font-size:12px;color:#7f92b8;margin-bottom:8px">${LS("Or enter a custom amount","أو أدخل مبلغًا خاصًّا")}</div>
+        <input id="sim-custom" class="${S.customBudget?"on":""}" type="text" inputmode="numeric" value="${esc(S.customBudget)}" placeholder="${LS("e.g. 250000","مثال: 250000")}" oninput="RRSim.onCustomBudget(this)"
+          style="width:220px;padding:13px 16px;border-radius:12px;text-align:center;font-size:16px;font-weight:700;background:rgba(12,18,34,.8);border:1px solid ${S.customBudget?"rgba(79,240,182,.6)":"rgba(120,180,255,.2)"};color:#eaf3ff;outline:none;direction:ltr"></div>
+      <button class="sim-btn" onclick="RRSim.gotoPick()" style="margin-top:28px;padding:15px 44px;border-radius:16px;font-size:17px;font-weight:800;color:#04121a;background:linear-gradient(135deg,#7dffd0,#4ff0b6);box-shadow:0 10px 34px rgba(79,240,182,.4);animation:sim-up .6s .3s both">${LS("Next · choose areas →","التالي · اختر المجالات ←")}</button>
+      </div>`;
+  }
+  function viewPick() {
+    const cards = ASSETS.map((a, k) => {
+      const on = S.chosen.includes(a.id);
+      return `<div class="sim-card" onclick="RRSim.toggleChosen('${a.id}')"
+        style="padding:16px 10px;border-radius:16px;text-align:center;position:relative;background:${on?rgba(a.color,.16):"rgba(12,18,34,.8)"};border:1px solid ${on?rgba(a.color,.6):"rgba(120,180,255,.16)"};box-shadow:${on?`0 0 26px ${rgba(a.color,.25)}`:"none"};animation:sim-up .5s ${.1+k*.04}s both">
+        ${on?`<div style="position:absolute;top:8px;inset-inline-start:8px;width:20px;height:20px;border-radius:999px;background:${a.color};color:#04121a;display:grid;place-items:center;font-size:12px;font-weight:800">✓</div>`:""}
+        <div style="font-size:32px">${a.icon}</div>
+        <div style="font-size:14px;font-weight:800;margin-top:6px;color:${on?a.color:"#eaf3ff"}">${aName(a)}</div>
+        <div style="font-size:10px;color:#6d84ab;margin-top:2px">${aDesc(a)}</div></div>`;
+    }).join("");
+    const can = S.chosen.length > 0;
+    return `${backBar(LS("Stage 3 · Investment Simulation","المرحلة ٣ · محاكاة الاستثمار"))}
+      <div style="height:calc(100% - 44px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 20px 24px;text-align:center;animation:sim-fade .5s both">
+      <div style="font-size:13px;font-weight:700;color:#7f92b8;animation:sim-dn .5s both">${LS("Budget","الميزانية")} ${riyal(S.budget)}</div>
+      <h2 style="font-size:22px;font-weight:800;margin:6px 0 2px">${LS("Which areas interest you?","ما المجالات التي تهمّك؟")}</h2>
+      <p style="font-size:12.5px;color:#6d84ab;margin:0 0 18px">${LS("Choose any — you can adjust them later inside the market.","اختر ما تشاء — يمكنك تعديلها لاحقًا داخل السوق.")}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:360px;animation:sim-up .6s .1s both">${cards}</div>
+      <div style="display:flex;gap:12px;margin-top:22px;animation:sim-up .6s .3s both">
+        <button class="sim-btn" onclick="RRSim.gotoBudget()" style="padding:13px 24px;border-radius:14px;font-size:15px;font-weight:700;color:#9fb2d4;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)">${LS("Back","رجوع")}</button>
+        <button class="sim-btn" ${can?"":"disabled"} onclick="RRSim.beginSim()" style="padding:13px 36px;border-radius:14px;font-size:16px;font-weight:800;color:${can?"#04121a":"#5a6a8c"};background:${can?"linear-gradient(135deg,#7dffd0,#4ff0b6)":"rgba(255,255,255,.06)"};box-shadow:${can?"0 10px 30px rgba(79,240,182,.35)":"none"};cursor:${can?"pointer":"not-allowed"}">${LS("Start simulation →","ابدأ المحاكاة ←")}</button>
+      </div>
+      ${can?`<div style="margin-top:10px;font-size:12px;color:#6d84ab">${LS(`${S.chosen.length} areas selected`, `${S.chosen.length} مجالات مختارة`)}</div>`:""}
+      </div>`;
+  }
+  function viewMarket(d) {
+    const o = d.scenario;
+    // event card
+    let head = `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px 2px;flex-wrap:wrap;animation:sim-dn .5s both">
+      <div style="display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:13px;background:rgba(10,16,30,.7);border:1px solid rgba(120,180,255,.2)">
+        <span style="font-size:9px;color:#7f92b8;font-weight:800">${LS("Net worth","صافي الثروة")}</span>
+        <span style="font-size:17px;font-weight:800;font-variant-numeric:tabular-nums">${riyal(d.netWorth)}</span>
+        <span style="font-size:12px;font-weight:800;color:${d.pl>=0?"#4ff0b6":"#ff7d9c"}">${d.pl>=0?"▲":"▼"} ${pct((d.pl/d.start)*100)}</span></div>
+      <div style="display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:13px;background:rgba(10,16,30,.7);border:1px solid rgba(120,180,255,.15)">
+        <span style="font-size:15px">💵</span><span style="font-size:13px;font-weight:800;font-variant-numeric:tabular-nums">${riyal(S.cash)}</span><span style="font-size:9px;color:#7f92b8">${LS("Cash","نقد")}</span></div>
+      <div style="margin-inline-start:auto;display:flex;gap:8px;align-items:center">
+        <span style="font-size:12px;color:#7f92b8;font-weight:700;direction:ltr">${d.o.period}</span>
+        <button class="sim-btn" onclick="RRSim.toggleMute()" style="width:32px;height:32px;border-radius:999px;background:rgba(10,16,30,.7);border:1px solid rgba(120,180,255,.2);font-size:14px">${S.muted?"🔇":"🔊"}</button></div></div>`;
+
+    let evt = `<div style="margin:8px 16px 0;padding:14px 16px;border-radius:18px;display:flex;align-items:center;gap:12px;background:linear-gradient(120deg,${rgba(d.accent,.18)},rgba(12,18,34,.85));border:1px solid ${rgba(d.accent,.4)};animation:sim-up .5s both">
+      <div style="font-size:34px;animation:sim-pop .5s both">${o.icon}</div>
+      <div style="flex:1;min-width:0"><div style="font-size:9.5px;font-weight:800;letter-spacing:.1em;color:${rgba(d.accent,.95)}">${LS("Economic event","حدثٌ اقتصادي")} · ${o.src}</div>
+        <div style="font-size:17px;font-weight:800;margin-top:2px">${LS(o.titleEn,o.title)}</div>
+        <div style="font-size:12px;color:#9fb2d4;margin-top:2px;direction:ltr;text-align:${LS("left","right")}">${(isAr()?o.line:o.lineEn)(d.o)}</div></div>
+      <button class="sim-btn" onclick="RRSim.toggleDetail()" style="padding:7px 12px;border-radius:10px;font-size:11px;font-weight:700;color:#9fb2d4;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)">${S.showDetail?LS("Hide","إخفاء"):LS("Details","تفاصيل")}</button></div>`;
+    if (S.showDetail) evt += `<div style="margin:8px 16px 0;padding:10px 14px;border-radius:12px;font-size:12px;color:#c3d2ef;background:rgba(10,16,30,.6);border:1px solid rgba(120,180,255,.15);display:flex;gap:12px;flex-wrap:wrap;animation:sim-dn .3s both">
+      <span>💡 ${LS(o.tagEn,o.tag)}</span><span style="direction:ltr;color:#8ea0c2">${LS("Rate","الفائدة")} ${d.o.rate}${LS("%","٪")} · ${LS("Inflation","التضخم")} ${d.o.cpi}${LS("%","٪")} · ${LS("Brent","برنت")} ${d.o.oil}$ · ${LS("Growth","النمو")} ${d.o.gdp}${LS("%","٪")}</span>
+      ${o.ref?`<span style="font-size:11px;font-weight:700;color:#7f92b8">${LS("Source","المصدر")}: ${o.src} · ${LS(o.refEn,o.ref)}</span>`:""}</div>`;
+
+    // explain / brief
+    let coach = "";
+    if (S.explain) {
+      const ex = buildExplain(S.explain.scenario, S.explain.moves, S.explain.changePct, S.explain.before, S.explain.after, S.explain.mostlyCash, S.explain.meta);
+      const pos = ex.changePct >= 0;
+      coach = `<div style="margin:10px 16px 0;padding:14px 16px;border-radius:18px;display:flex;gap:10px;background:linear-gradient(120deg,${rgba(pos?"#2fe6a4":"#ff6b8a",.14)},rgba(10,16,30,.85));border:1px solid ${rgba(pos?"#2fe6a4":"#ff6b8a",.4)};animation:sim-up .5s both">
+        ${riseSVG(34,pos?"up":"down")}
+        <div style="flex:1;min-width:0"><div style="font-size:10.5px;font-weight:800;color:#9fb2d4;margin-bottom:4px">${LS("Risk analyses what happened","Risk يحلّل ما حدث")}</div>
+        ${ex.lines.map((l)=>`<div style="font-size:12.5px;line-height:1.7;color:#dbe9ff;margin-bottom:2px">${esc(l)}</div>`).join("")}
+        ${ex.notes&&ex.notes.length?`<div style="margin-top:9px;padding-top:9px;border-top:1px dashed rgba(255,255,255,.14)"><div style="font-size:9.5px;font-weight:800;color:#7f92b8;margin-bottom:5px;letter-spacing:.08em">${LS("Educational notes","ملاحظات تعليمية")}</div>
+          ${ex.notes.map((l)=>`<div style="font-size:12px;line-height:1.7;color:#bcccec;margin-bottom:4px;display:flex;gap:6px"><span style="color:#7fb6ff;flex-shrink:0">•</span><span>${esc(l)}</span></div>`).join("")}</div>`:""}</div>
+        <button class="sim-btn" onclick="RRSim.dismissExplain()" style="align-self:flex-start;padding:6px 12px;border-radius:10px;font-size:11px;font-weight:700;color:#9fb2d4;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)">${LS("OK","حسنًا")}</button></div>`;
+    } else if (S.briefOpen) {
+      coach = `<div style="margin:10px 16px 0;padding:14px 16px;border-radius:18px;display:flex;gap:10px;background:linear-gradient(120deg,rgba(127,182,255,.12),rgba(10,16,30,.85));border:1px solid rgba(127,182,255,.35);animation:sim-up .5s both">
+        ${riseSVG(34,"idle")}
+        <div style="flex:1;min-width:0"><div style="font-size:10.5px;font-weight:800;color:#9fd0ff;margin-bottom:4px">${LS("Risk · your guide","Risk · مرشدك")}</div>
+        ${(isAr()?o.brief:o.briefEn).map((l)=>`<div style="font-size:12.5px;line-height:1.7;color:#dbe9ff;margin-bottom:2px">${esc(l)}</div>`).join("")}</div>
+        <button class="sim-btn" onclick="RRSim.dismissBrief()" style="align-self:flex-start;padding:7px 12px;border-radius:10px;font-size:11px;font-weight:800;color:#04121a;background:linear-gradient(135deg,#9fd0ff,#7fb6ff);white-space:nowrap">${LS("I'll decide myself","سأقرّر بنفسي")}</button></div>`;
+    }
+
+    // portfolio summary
+    const donutSegs = ASSETS.map((a) => ({ color: a.color, v: d.holdings[a.id] })).concat([{ color: "#3a4560", v: S.cash }]);
+    const legend = ASSETS.filter((a) => (d.weights[a.id] || 0) > .01).map((a) =>
+      `<span style="display:flex;align-items:center;gap:4px;font-size:10.5px;color:#c3d2ef"><span style="width:8px;height:8px;border-radius:3px;background:${a.color}"></span>${aName(a)}</span>`).join("") +
+      ((d.weights.cash || 0) > .01 ? `<span style="display:flex;align-items:center;gap:4px;font-size:10.5px;color:#c3d2ef"><span style="width:8px;height:8px;border-radius:3px;background:#3a4560"></span>${LS("Cash","نقد")}</span>` : "");
+    let summary = `<div style="margin:12px 16px 0;display:flex;gap:12px;animation:sim-up .5s .1s both">
+      <div style="flex:0 0 auto;border-radius:18px;padding:14px;background:rgba(10,16,30,.6);border:1px solid rgba(120,180,255,.15);display:flex;flex-direction:column;align-items:center">
+        <div style="font-size:11px;font-weight:800;color:#7f92b8;margin-bottom:8px">${LS("Asset allocation","توزيع الأصول")}</div>
+        ${donutSVG(donutSegs,108,`${d.held.length}`,LS("assets","أصول"))}
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;justify-content:center;max-width:150px">${legend}</div></div>
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:10px">${meterHTML(LS("Risk","المخاطرة"),d.risk,d.risk>66?"#ff7d9c":d.risk>33?"#ffd45e":"#4ff0b6")}${meterHTML(LS("Diversification","التنويع"),d.divScore,"#4ff0b6")}</div>
+        ${S.track.length>1?`<div style="border-radius:18px;padding:12px;background:rgba(10,16,30,.6);border:1px solid rgba(120,180,255,.15)"><div style="font-size:11px;font-weight:800;color:#7f92b8;margin-bottom:6px">${LS("Wealth path","مسار الثروة")}</div>${sparkSVG(S.track,54)}</div>`:""}
+      </div></div>`;
+
+    // asset list
+    const rows = d.invAssets.map((id, k) => {
+      const a = AMAP[id]; const val = d.holdings[id]; const w = (d.weights[id] || 0) * 100;
+      const last = S.i > 0 ? (price(id, d.o.i) / price(id, d.o.i - 1) - 1) * 100 : 0;
+      const fl = S.flash[id];
+      return `<div class="sim-arow${fl?(fl==="up"?" sim-flash-up":" sim-flash-dn"):""}" style="border-radius:16px;padding:12px 14px;background:${val>1?rgba(a.color,.07):"rgba(10,16,30,.55)"};border:1px solid ${val>1?rgba(a.color,.35):"rgba(120,180,255,.12)"};animation:sim-up .4s ${k*.04}s both">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="font-size:24px">${a.icon}</div>
+          <div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:6px"><span style="font-size:14px;font-weight:800;color:${a.color}">${aName(a)}</span>
+            ${S.i>0?`<span style="font-size:11px;font-weight:800;color:${last>=0?"#4ff0b6":"#ff7d9c"}">${last>=0?"▲":"▼"}${Math.abs(last).toFixed(1)}${LS("%","٪")}</span>`:""}</div>
+            <div style="font-size:10px;color:#6d84ab;margin-top:1px">${aSrc(a)}</div></div>
+          <div style="text-align:${LS("right","left")}"><div style="font-size:13px;font-weight:800;font-variant-numeric:tabular-nums">${riyal(val)}</div><div style="font-size:10px;color:#7f92b8">${w.toFixed(0)}${LS("%","٪")}</div></div></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
+          <div style="flex:1;display:flex;align-items:center;gap:8px;color:${a.color}">
+            <input type="range" min="0" max="100" value="${Math.round(w)}" onchange="RRSim.setWeight('${id}',+this.value)" style="flex:1;accent-color:${a.color}">
+            <span style="width:30px;font-size:12px;font-weight:800;text-align:${LS("right","left")}">${Math.round(w)}${LS("%","٪")}</span></div>
+          <div style="display:flex;gap:5px">
+            <button class="sim-btn" onclick="RRSim.tradePct('${id}',0.1)" style="padding:6px 9px;border-radius:9px;font-size:12px;font-weight:800;color:#04121a;background:${rgba(a.color,.9)}">${LS("Buy","شراء")}</button>
+            <button class="sim-btn" onclick="RRSim.tradePct('${id}',-0.1)" style="padding:6px 9px;border-radius:9px;font-size:12px;font-weight:800;color:#ff9db4;background:rgba(255,79,126,.14);border:1px solid rgba(255,79,126,.35)">${LS("Sell","بيع")}</button>
+            <button class="sim-btn" onclick="RRSim.sellAll('${id}')" style="padding:6px 8px;border-radius:9px;font-size:12px;font-weight:800;color:#9fb2d4;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)">${LS("All","الكل")}</button></div></div></div>`;
+    }).join("");
+    const list = `<div style="margin:12px 16px 0;display:flex;flex-direction:column;gap:8px">${rows}</div>`;
+
+    // bottom bar
+    const bottom = `<div style="position:sticky;bottom:0;margin-top:12px;padding:12px 16px;display:flex;gap:8px;align-items:center;background:linear-gradient(0deg,#05070e 60%,transparent)">
+      <button class="sim-btn" onclick="RRSim.diversify()" style="padding:12px 14px;border-radius:14px;font-size:13px;font-weight:800;color:#c4a6ff;background:rgba(169,123,255,.14);border:1px solid rgba(169,123,255,.4);white-space:nowrap">${LS("🔀 Diversify","🔀 نوّع")}</button>
+      <button class="sim-btn" onclick="RRSim.openAsk()" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:12px;border-radius:14px;font-size:12.5px;font-weight:800;color:#9fd0ff;background:rgba(127,182,255,.12);border:1px solid rgba(127,182,255,.4)">${riseSVG(20,"idle")} ${LS("Ask Risk","اسأل Risk")}</button>
+      <button class="sim-btn" onclick="RRSim.advance()" style="padding:12px 20px;border-radius:14px;font-size:15px;font-weight:800;color:#04121a;background:linear-gradient(135deg,#9fd0ff,#7fb6ff);box-shadow:0 8px 26px rgba(127,182,255,.4);white-space:nowrap">${LS("Next →","التالي ←")}</button></div>`;
+
+    return `<div style="height:100%;display:flex;flex-direction:column;animation:sim-fade .4s both">
+      ${backBar(LS("Stage 3 · Live Market","المرحلة ٣ · السوق الحيّ"))}
+      <div class="sim-scroll" style="flex:1;overflow-y:auto;overflow-x:hidden">
+        ${head}${evt}${coach}${summary}${list}${bottom}
+      </div></div>`;
+  }
+  function viewDone(d) {
+    const pos = d.pl >= 0;
+    return `<div style="height:100%;display:flex;flex-direction:column;animation:sim-fade .6s both">
+      ${backBar(LS("Stage 3 · Results & Stats","المرحلة ٣ · النتائج والإحصاءات"))}
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 22px 24px;text-align:center;overflow-y:auto">
+      <div style="font-size:64px;animation:sim-pop .6s both">${pos?"🏆":"📊"}</div>
+      <div style="font-size:14px;color:#9fb2d4;margin-top:10px;font-weight:600">${LS(`Simulation complete · ${S.track.length-1} months`,`اكتملت المحاكاة · ${S.track.length-1} شهرًا`)}</div>
+      <div style="font-size:34px;font-weight:800;margin-top:6px;color:${pos?"#4ff0b6":"#ff7d9c"};direction:ltr;animation:sim-up .6s .2s both">${riyal(d.netWorth)}</div>
+      <div style="font-size:15px;font-weight:700;color:${pos?"#4ff0b6":"#ff7d9c"}">${LS(pos?"Profit":"Loss",pos?"ربح":"خسارة")} ${pct((d.pl/d.start)*100)}</div>
+      <div style="width:100%;max-width:320px;margin-top:18px;animation:sim-up .6s .4s both">${sparkSVG(S.track,80)}</div>
+      <div style="display:flex;gap:10px;width:100%;max-width:320px;margin-top:16px">
+        ${meterHTML(LS("Final risk","المخاطرة النهائية"),d.risk,d.risk>66?"#ff7d9c":d.risk>33?"#ffd45e":"#4ff0b6")}
+        ${meterHTML(LS("Final diversification","التنويع النهائي"),d.divScore,"#4ff0b6")}</div>
+      <div style="display:flex;justify-content:space-around;width:100%;max-width:320px;margin-top:14px;padding:12px;border-radius:16px;background:rgba(10,16,30,.6);border:1px solid rgba(120,180,255,.15)">
+        <div><div style="font-size:11px;color:#7f92b8">${LS("Capital","رأس المال")}</div><div style="font-size:15px;font-weight:800;direction:ltr">${riyal(d.start)}</div></div>
+        <div><div style="font-size:11px;color:#7f92b8">${LS("Net P/L","صافي الربح/الخسارة")}</div><div style="font-size:15px;font-weight:800;direction:ltr;color:${pos?"#4ff0b6":"#ff7d9c"}">${(pos?"+":"")+riyal(d.pl)}</div></div></div>
+      <button class="sim-btn" onclick="RRSim.restart()" style="margin-top:20px;padding:14px 40px;border-radius:16px;font-size:16px;font-weight:800;color:#04121a;background:linear-gradient(135deg,#7dffd0,#4ff0b6);box-shadow:0 10px 30px rgba(79,240,182,.4);animation:sim-up .6s .5s both">${LS("New simulation","محاكاة جديدة")}</button>
+      <button class="sim-btn" onclick="RRSim.finishToDashboard()" style="margin-top:10px;padding:13px 40px;border-radius:16px;font-size:15px;font-weight:700;color:#dbe9ff;background:rgba(127,182,255,.14);border:1px solid rgba(127,182,255,.4)">${LS("Back to dashboard →","العودة إلى اللوحة الرئيسية ←")}</button>
+      </div></div>`;
+  }
+  function viewAsk(d) {
+    if (!S.askOpen || S.screen !== "market") return "";
+    const msgs = S.chat.length === 0
+      ? `<div style="text-align:center;color:#6d84ab;margin-top:20px"><div style="font-size:32px;margin-bottom:10px">💬</div>
+         <div style="font-size:13px;line-height:1.7;max-width:320px;margin:0 auto">${LS("Ask me anything about the market or your portfolio — interest rates, inflation, gold, risk, diversification… I'll answer briefly and cite the source, and you can ask for “more details”.","اسألني عن أي شيء في السوق أو محفظتك — الفائدة، التضخم، الذهب، المخاطرة، التنويع… أجيبك باختصار مع ذكر المصدر، ويمكنك طلب «المزيد من التفاصيل».")}</div></div>`
+      : S.chat.map((m, k) => `<div style="display:flex;gap:8px;flex-direction:${m.role==="you"?"row-reverse":"row"}">
+          ${m.role==="risk"?riseSVG(24,"idle"):""}
+          <div style="max-width:80%;padding:10px 13px;border-radius:14px;font-size:12.5px;line-height:1.7;background:${m.role==="you"?"rgba(127,182,255,.16)":"rgba(255,255,255,.05)"};border:1px solid ${m.role==="you"?"rgba(127,182,255,.3)":"rgba(255,255,255,.1)"};color:${m.role==="you"?"#dbeaff":"#c8d6ef"}">
+            <div style="white-space:pre-line">${esc(m.text)}</div>
+            ${m.role==="risk"&&m.src?`<div style="margin-top:7px;font-size:10.5px;font-weight:700;color:#6d84ab;direction:ltr;text-align:${LS("left","right")}">${LS("Source","المصدر")}: ${esc(m.src)}</div>`:""}
+            ${m.role==="risk"&&m.more?`<button class="sim-btn" onclick="RRSim.expandMsg(${k})" style="margin-top:8px;padding:5px 12px;border-radius:999px;font-size:11px;font-weight:700;color:#9fd0ff;background:rgba(127,182,255,.1);border:1px solid rgba(127,182,255,.28)">${LS("More details ↓","المزيد من التفاصيل ↓")}</button>`:""}</div></div>`).join("");
+    const suggestions = S.chat.length === 0
+      ? `<div style="display:flex;gap:7px;flex-wrap:wrap;padding:0 16px 10px">${SUGGESTIONS.map((s)=>{const q=LS(s.en,s.ar);return `<button class="sim-btn" onclick="RRSim.askRisk('${q.replace(/'/g,"\\'")}')" style="padding:7px 11px;border-radius:999px;font-size:11px;font-weight:600;color:#9fd0ff;background:rgba(127,182,255,.08);border:1px solid rgba(127,182,255,.25)">${q}</button>`;}).join("")}</div>` : "";
+    return `<div onclick="RRSim.closeAsk()" style="position:absolute;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;background:rgba(3,5,12,.6);backdrop-filter:blur(4px);animation:sim-fade .25s both">
+      <div onclick="event.stopPropagation()" style="width:100%;height:76%;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d1526,#0a0f1e);border-radius:22px 22px 0 0;border:1px solid rgba(127,182,255,.25);border-bottom:none;box-shadow:0 -20px 60px rgba(0,0,0,.5);animation:sim-up .35s both">
+        <div style="display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)">
+          ${riseSVG(30,"idle")}<div style="flex:1"><div style="font-size:15px;font-weight:800">${LS("Ask Risk","اسأل Risk")}</div><div style="font-size:11px;color:#7f92b8">${LS("Your learning guide · explains, doesn't advise","مرشدك التعليمي · يشرح ولا يوصي")}</div></div>
+          <button class="sim-btn" onclick="RRSim.closeAsk()" style="width:32px;height:32px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#9fb2d4;font-size:15px">✕</button></div>
+        <div id="sim-chat" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px">${msgs}</div>
+        ${suggestions}
+        <div style="display:flex;gap:8px;padding:12px 14px;border-top:1px solid rgba(255,255,255,.08)">
+          <input id="sim-draft" type="text" value="${esc(S.draft)}" placeholder="${LS("Type your question…","اكتب سؤالك…")}" oninput="RRSim.setDraft(this.value)" onkeydown="if(event.key==='Enter')RRSim.askRisk()" style="flex:1;padding:12px 14px;border-radius:12px;font-size:14px;background:rgba(255,255,255,.05);border:1px solid rgba(127,182,255,.25);color:#eaf3ff;outline:none">
+          <button class="sim-btn" onclick="RRSim.askRisk()" style="padding:0 20px;border-radius:12px;font-size:14px;font-weight:800;color:#04121a;background:linear-gradient(135deg,#9fd0ff,#7fb6ff)">${LS("Send","إرسال")}</button></div></div></div>`;
+  }
+
+  function view() {
+    const d = derive();
+    let body = "";
+    if (S.screen === "budget") body = viewBudget();
+    else if (S.screen === "pick") body = viewPick();
+    else if (S.screen === "market") body = viewMarket(d);
+    else if (S.screen === "done") body = viewDone(d);
+    const toastHTML = S.toast ? `<div style="position:absolute;top:16px;left:50%;z-index:90;transform:translateX(-50%);padding:9px 18px;border-radius:999px;animation:sim-toastIn 2.6s ease-out both;pointer-events:none;background:rgba(8,12,22,.92);backdrop-filter:blur(10px);font-size:13px;font-weight:700;border:1px solid ${S.toast.kind==="warn"?"rgba(255,180,94,.5)":S.toast.kind==="ok"?"rgba(79,240,182,.5)":"rgba(120,180,255,.4)"};color:${S.toast.kind==="warn"?"#ffc45e":S.toast.kind==="ok"?"#9ff5d5":"#c3d6f7"}">${esc(S.toast.text)}</div>` : "";
+    const bg = `radial-gradient(130% 100% at 50% -10%, ${rgba(d.accent,.18)} 0%, #0b1020 46%, #05070e 100%)`;
+    return `<div style="position:absolute;inset:0;padding-top:42px;background:${bg};transition:background 800ms">${toastHTML}${body}${viewAsk(d)}</div>`;
+  }
+
+  function render() {
+    if (!root) return;
+    root.setAttribute("dir", isAr() ? "rtl" : "ltr"); // follow the app's global language direction
+    const prevScroll = (root.querySelector(".sim-scroll") || {}).scrollTop || 0;
+    root.innerHTML = view();
+    const sc = root.querySelector(".sim-scroll"); if (sc) sc.scrollTop = prevScroll;
+    const chat = root.querySelector("#sim-chat"); if (chat) chat.scrollTop = chat.scrollHeight;
+    if (S._focusDraft) { const el = root.querySelector("#sim-draft"); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } S._focusDraft = false; }
+  }
+
+  function mount(rootEl, options) { root = rootEl; opts = options || {}; init(); render(); }
+  /* re-render in place when the app's global language changes — no reload, no remount, state preserved */
+  function syncLang() { if (root && S) render(); }
+
+  return {
+    mount: mount,
+    pickBudget, onCustomBudget, gotoPick, gotoBudget, toggleChosen, beginSim,
+    trade, tradePct, sellAll, setWeight, diversify, advance,
+    dismissExplain, dismissBrief, toggleDetail, toggleMute,
+    openAsk, closeAsk, setDraft, askRisk, expandMsg,
+    restart, exit, finishToDashboard, syncLang,
+  };
+})();
+
+
+/* ============================================================
+   Block 2: Main application logic
+   ============================================================ */
+
 const $=id=>document.getElementById(id);
 
 /* ================= PERSISTENT STORAGE (localStorage + in-memory fallback) ================= */
@@ -18,7 +657,7 @@ if(state.streak==null) state.streak={count:0,last:null};
 if(state.challenges==null) state.challenges={};
 function save(){ DB.set("state",state); }
 /* user preferences (persisted): notifications, companion panel, reduced motion, text size */
-let prefs = Object.assign({ notif:true, companion:true, reduceMotion:false, textSize:"md" }, DB.get("prefs", {})||{});
+let prefs = Object.assign({ notif:true, companion:true, reduceMotion:false, textSize:"md", learnMode:"standard" }, DB.get("prefs", {})||{});
 function savePrefs(){ DB.set("prefs", prefs); }
 
 /* ===== Real learning streak: counts consecutive days the app is opened ===== */
@@ -50,6 +689,34 @@ const AR={
 "Learn investing through AI-powered guidance, risk simulations, and interactive financial education.":"تعلّم الاستثمار عبر إرشاد مدعوم بالذكاء الاصطناعي، ومحاكاة للمخاطر، وتعليم مالي تفاعلي.",
 "Email":"البريد الإلكتروني","Password":"كلمة المرور","Confirm password":"تأكيد كلمة المرور",
 "Forgot Password?":"هل نسيت كلمة المرور؟","Create account":"إنشاء حساب","Sign in":"تسجيل الدخول",
+"Full Name":"الاسم الكامل","Your full name":"اسمك الكامل",
+"Create Account with Email":"إنشاء حساب بالبريد الإلكتروني","Sign in with Email":"تسجيل الدخول بالبريد الإلكتروني","Back":"رجوع",
+"Please enter your full name.":"الرجاء إدخال اسمك الكامل.",
+"Please enter a valid email address.":"الرجاء إدخال بريد إلكتروني صحيح.",
+"Password must be at least 6 characters.":"يجب ألّا تقلّ كلمة المرور عن 6 أحرف.",
+"Passwords do not match.":"كلمتا المرور غير متطابقتين.",
+"An account with this email already exists. Try signing in.":"يوجد حساب بهذا البريد الإلكتروني بالفعل. جرّب تسجيل الدخول.",
+"No account found for this email. Create one instead.":"لا يوجد حساب لهذا البريد الإلكتروني. أنشئ حسابًا بدلاً من ذلك.",
+"Incorrect password. Try again or reset it.":"كلمة المرور غير صحيحة. حاول مجددًا أو أعد تعيينها.",
+"Enter your email above, then tap Forgot Password.":"أدخل بريدك الإلكتروني أعلاه، ثم اضغط «هل نسيت كلمة المرور؟».",
+"Signed in with":"تم تسجيل الدخول عبر","Account created":"تم إنشاء الحساب","Signed in":"تم تسجيل الدخول","Signed out":"تم تسجيل الخروج",
+"Password reset link sent to":"تم إرسال رابط إعادة تعيين كلمة المرور إلى",
+"Sign in or create an account to begin":"سجّل الدخول أو أنشئ حسابًا للبدء",
+"Replay the welcome & overview.":"أعد مشاهدة الترحيب والنظرة العامة.",
+"AI Personalized Learning":"تعلّم مخصّص بالذكاء الاصطناعي",
+"Choose Your Learning Style":"اختر أسلوب تعلّمك",
+"Select the experience that works best for you. You can change this later from Settings.":"اختر التجربة الأنسب لك. يمكنك تغييرها لاحقاً من الإعدادات.",
+"Standard Mode":"الوضع القياسي","Full Risk & Rise experience.":"تجربة المخاطر والصعود الكاملة.",
+"Normal interface":"واجهة عادية","Standard lessons":"دروس قياسية","Default experience":"التجربة الافتراضية",
+"Vision Assist Mode":"وضع المساعدة البصرية","Designed for users with visual impairments.":"مصمّم للمستخدمين ذوي الإعاقة البصرية.",
+"Large text":"نص كبير","Higher contrast":"تباين أعلى","Voice narration":"سرد صوتي","Larger buttons":"أزرار أكبر",
+"Hearing Assist Mode":"وضع المساعدة السمعية","Designed for users with hearing impairments.":"مصمّم للمستخدمين ذوي الإعاقة السمعية.",
+"Caption-first":"التسميات التوضيحية أولاً","Visual notifications":"إشعارات مرئية","Text alternatives":"بدائل نصية",
+"Easy Learn Mode":"وضع التعلّم المبسّط","Financial education explained in simple language.":"تعليم مالي مشروح بلغة بسيطة.",
+"Simplified explanations":"شروحات مبسّطة","Beginner-friendly":"مناسب للمبتدئين","Auto definitions":"تعريفات تلقائية",
+"Learning Style":"أسلوب التعلّم","Personalize the experience for your needs.":"خصّص التجربة حسب احتياجاتك.",
+"Learning style updated":"تم تحديث أسلوب التعلّم","Read lesson aloud":"قراءة الدرس بصوت عالٍ","Caption":"تسمية توضيحية",
+"Choose how you learn":"اختر طريقة تعلّمك",
 "Already have an account?":"هل لديك حساب بالفعل؟","Don't have an account?":"ليس لديك حساب؟",
 "MVP prototype · mock authentication. No data leaves your device; accounts are stored only in your browser.":"نموذج أولي · مصادقة تجريبية. لا تغادر أي بيانات جهازك؛ تُخزَّن الحسابات في متصفحك فقط.",
 "Sign out":"تسجيل الخروج","Return to the sign-in screen.":"العودة إلى شاشة تسجيل الدخول.",
@@ -99,6 +766,7 @@ const AR={
 "Support: support@riskandrise.app":"الدعم: support@riskandrise.app","Thanks for your feedback! (demo)":"شكرًا على ملاحظاتك! (عرض تجريبي)",
 /* nav + tabs + common */
 "Learn":"تعلّم","Crises":"الأزمات","Scenarios":"سيناريوهات","Rewards":"المكافآت","Coach":"المدرب",
+"Crisis Extension · AI Scenario":"امتداد الأزمة · سيناريو الذكاء الاصطناعي","Back to Historical Crises":"العودة إلى الأزمات التاريخية",
 "Continue":"متابعة","Cancel":"إلغاء","Submit exercise":"إرسال التمرين","Back to journey":"العودة للمسار",
 "Continue journey":"متابعة الرحلة","Back to crises":"العودة للأزمات","Restart":"إعادة",
 "Total Allocation":"إجمالي التوزيع","Settings":"الإعدادات","Language":"اللغة","Arabic":"العربية","English":"الإنجليزية",
@@ -195,18 +863,18 @@ Object.assign(AR,{
 "Investing is best thought of as…":"يُنظر إلى الاستثمار على أنه…","A way to get rich this week":"وسيلة للثراء هذا الأسبوع","Owning assets that grow over time":"امتلاك أصول تنمو مع الوقت","Guaranteed profit":"ربح مضمون",
 "Correct — investing is long-term ownership of growth, not a quick win.":"صحيح — الاستثمار امتلاك للنمو طويل الأجل، لا مكسباً سريعاً.",
 "Investing is long-term ownership of growing assets — not a guaranteed or quick win.":"الاستثمار امتلاك طويل الأجل لأصول نامية — لا ربحاً مضموناً أو سريعاً.",
-"Split SAR 10,000 across three assets to build your first balanced starter mix.":"وزّع 10,000 ريال على ثلاثة أصول لبناء أول مزيج متوازن لك.",
+"Split 10,000 ﷼ across three assets to build your first balanced starter mix.":"وزّع 10,000 ﷼ على ثلاثة أصول لبناء أول مزيج متوازن لك.",
 "Don't bet the farm":"لا تخاطر بكل شيء","Don't put all eggs in one basket":"لا تضع كل بيضك في سلّة واحدة",
 "Concentration risk is when too much money sits in one stock or sector. If it falls, your whole portfolio falls with it.":"مخاطر التركّز تحدث حين يتركّز مال كثير في سهم أو قطاع واحد. إن هبط، تهبط محفظتك كلها معه.",
 "A single asset crashing 60% barely stings if it's only 8% of your portfolio. That's risk sizing.":"انهيار أصل واحد بنسبة 60% لا يؤلم كثيراً إن كان 8% فقط من محفظتك. هذا هو تحجيم المخاطر.",
-"Re-balance SAR 10,000 so no single asset dominates — aim for a lower-risk spread.":"أعد توزيع 10,000 ريال بحيث لا يهيمن أصل واحد — استهدف توزيعاً أقل مخاطرة.",
+"Re-balance 10,000 ﷼ so no single asset dominates — aim for a lower-risk spread.":"أعد توزيع 10,000 ﷼ بحيث لا يهيمن أصل واحد — استهدف توزيعاً أقل مخاطرة.",
 "Spreading smartly":"التوزيع بذكاء","Diversification, done right":"التنويع الصحيح",
 "Good diversification spreads across assets that don't all move together — so a fall in one is cushioned by others.":"التنويع الجيد يوزّع على أصول لا تتحرّك جميعها معاً — فهبوط أحدها تخفّفه البقية.",
 "Owning 10 tech stocks isn't diversified — they move together. Mixing sectors and asset types is what counts.":"امتلاك 10 أسهم تقنية ليس تنويعاً — فهي تتحرّك معاً. المزج بين القطاعات وأنواع الأصول هو المهم.",
 "Which is genuinely diversified?":"أيٌّ منها متنوّع فعلاً؟","10 different tech stocks":"10 أسهم تقنية مختلفة","Stocks + bonds + gold across sectors":"أسهم + سندات + ذهب عبر قطاعات","One big index bought twice":"مؤشر كبير واحد مُشترى مرتين",
 "Right — mixing asset types and sectors is real diversification.":"صحيح — المزج بين أنواع الأصول والقطاعات هو التنويع الحقيقي.",
 "Real diversification mixes asset types/sectors that don't all move together.":"التنويع الحقيقي يمزج أنواع أصول/قطاعات لا تتحرّك جميعها معاً.",
-"Allocate SAR 10,000 across assets that won't all crash at the same time.":"وزّع 10,000 ريال على أصول لن تنهار جميعها في الوقت نفسه.",
+"Allocate 10,000 ﷼ across assets that won't all crash at the same time.":"وزّع 10,000 ﷼ على أصول لن تنهار جميعها في الوقت نفسه.",
 "Fear & greed":"الخوف والطمع","Markets are driven by emotion":"الأسواق تحرّكها العاطفة",
 "Prices swing on sentiment as much as fundamentals. Understanding fear and greed helps you avoid buying high and selling low.":"تتأرجح الأسعار بالمعنويات بقدر الأساسيات. فهم الخوف والطمع يساعدك على تجنّب الشراء بسعر مرتفع والبيع بسعر منخفض.",
 "The hardest trades feel wrong: buying when others panic, trimming when others celebrate. Discipline beats instinct.":"أصعب الصفقات تبدو خاطئة: الشراء حين يذعر الآخرون، والتقليص حين يحتفلون. الانضباط يتغلّب على الغريزة.",
@@ -451,8 +1119,8 @@ Object.assign(AR,{
 "Stage 7 · Banking Loyalty":"المرحلة 7 · ولاء البنك","Concept integration":"تكامل مفاهيمي","Concept":"المفهوم","How it works":"كيف يعمل",
 "Learning":"تعلّم","achievements":"إنجازات","Reward":"مكافأة","points":"نقاط","Bank loyalty":"ولاء البنك","program":"برنامج",
 "Your in-app achievements build a financial-wellness profile that partner banks can reward — turning learning into real-world value.":"تبني إنجازاتك داخل التطبيق ملفاً للعافية المالية يمكن للبنوك الشريكة مكافأته — فيتحوّل التعلّم إلى قيمة واقعية.",
-"Your convertible balance":"رصيدك القابل للتحويل","Bank Points":"نقاط البنك","≈ SAR 24.50 in partner rewards":"≈ 24.50 ريال في مكافآت الشركاء",
-"Redeem (concept)":"استبدال (مفهوم)","Cashback":"استرداد نقدي","SAR 24 to your account":"24 ريالاً إلى حسابك","Redeem":"استبدال",
+"Your convertible balance":"رصيدك القابل للتحويل","Bank Points":"نقاط البنك","≈ 24.50 ﷼ in partner rewards":"≈ 24.50 ﷼ في مكافآت الشركاء",
+"Redeem (concept)":"استبدال (مفهوم)","Cashback":"استرداد نقدي","24 ﷼ to your account":"24 ﷼ إلى حسابك","Redeem":"استبدال",
 "Reward points":"نقاط المكافآت","Transfer to bank loyalty program":"التحويل إلى برنامج ولاء البنك",
 "Customer benefits":"مزايا العميل","Fee waivers · premium perks":"إعفاء من الرسوم · مزايا مميّزة","WHY BANKS CARE":"لماذا تهتم البنوك",
 "A financially literate, risk-aware customer is a lower-risk, higher-value one. Learning data becomes a rewardable signal.":"العميل المثقّف مالياً والواعي بالمخاطر أقل خطورةً وأعلى قيمة. وتصبح بيانات التعلّم إشارة تستحق المكافأة.",
@@ -480,7 +1148,7 @@ Object.assign(AR,{
 "+50 XP":"+50 خبرة","+300 XP + badge":"+300 خبرة + وسام","+80 XP":"+80 خبرة",
 "AI Scenarios unlocked":"فُتحت سيناريوهات الذكاء الاصطناعي",
 /* ===== expanded mini-quiz bank (scenario-based) ===== */
-"You have SAR 5,000 you won't need for 10 years. The smartest first move is to…":"لديك 5,000 ريال لن تحتاجها لعشر سنوات. أذكى خطوة أولى هي…",
+"You have 5,000 ﷼ you won't need for 10 years. The smartest first move is to…":"لديك 5,000 ﷼ لن تحتاجها لعشر سنوات. أذكى خطوة أولى هي…",
 "Put it all in one stock a friend hyped":"وضعها كلها في سهم واحد روّج له صديق",
 "Invest in a diversified fund and let it compound":"استثمارها في صندوق متنوّع وتركها تتراكم",
 "Keep it in cash so it never drops":"إبقاؤها نقداً كي لا تنخفض أبداً",
@@ -612,7 +1280,10 @@ function applyLang(lang){
   try{ if(cur==="s5-insights") openInsights(); }catch(e){}
   try{ if(cur==="s8-leader") renderLeaderboard(); }catch(e){}
   try{ if(typeof syncLangPill==="function") syncLangPill(); }catch(e){}
+  try{ if(typeof syncLandingPill==="function") syncLandingPill(); }catch(e){}
+  try{ document.querySelectorAll("#ls-langpill button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-plang")===(state.lang||"en")); }); }catch(e){}
   try{ if(typeof authMode!=="undefined" && $("auth-title")) setAuthMode(authMode); }catch(e){}
+  try{ if(window.RRSim && typeof RRSim.syncLang==="function") RRSim.syncLang(); }catch(e){}
 }
 function setLang(lang){ applyLang(lang); toast(lang==="ar"?"تم التبديل إلى العربية":"Switched to English"); }
 /* explicit user choice — required onboarding step; unlocks the Start button */
@@ -626,7 +1297,9 @@ function chooseLang(lang){
 }
 
 /* ================= NAVIGATION ================= */
-const noFab=["s-onb","s-about","s-auth","s0-splash","s1-intro","s1-quiz","s1-result","s3-sim"];
+const noFab=["s-onb","s-about","s-auth","s-learnstyle","s0-splash","s1-intro","s1-quiz","s1-result","s3-sim"];
+/* screens that are NOT a resumable in-app position (startup / auth / onboarding) */
+const NO_RESTORE={ "s0-splash":1, "s-auth":1, "s-about":1, "s-onb":1, "s-learnstyle":1 };
 let cur="s0-splash", splashT, coachReturn="s6-home";
 function go(id){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));
@@ -634,7 +1307,10 @@ function go(id){
   const inApp=!noFab.includes(id);
   $("tabbar").style.display=inApp?"flex":"none";
   $("coachfab").style.display=(inApp && (typeof prefs==="undefined"||prefs.companion!==false))?"grid":"none";
+  var tf=$("ttsfab"); if(tf) tf.style.display=((typeof prefs!=="undefined"&&prefs.learnMode==="vision") && inApp)?"grid":"none";  // Vision read-aloud only on in-app screens
   updateSeq(id);
+  // remember the user's last in-app position so sign-in can restore it later
+  try{ if(!NO_RESTORE[id] && typeof state!=="undefined" && state){ state.lastScreen=id; if(typeof save==="function") save(); } }catch(e){}
 }
 function showTabbar(){$("tabbar").style.display="flex";$("coachfab").style.display=(typeof prefs==="undefined"||prefs.companion!==false)?"grid":"none";}
 function setTab(t){document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));const el=$(t);if(el)el.classList.add("on");}
@@ -645,18 +1321,41 @@ function updateSeq(id){
   document.querySelectorAll("#seqmap span").forEach(s=>s.classList.toggle("act",+s.dataset.st===st));
 }
 function enterJourney(){ go("s1-intro"); }
-/* the branded landing (s0-splash) is the single entry point; it branches by state */
+/* returning signed-in user → restore their last saved position, then fall back sensibly */
+function resumeProgress(){
+  if(state && state.lastScreen && restoreTo(state.lastScreen)) return;   // continue from where they left off
+  if(state && state.assessment){ enterApp(); return; }                  // finished assessment → app hub
+  enterJourney();                                                        // otherwise start the Assessment
+}
+/* map a saved screen to a safe, fully-initialised entry point for its section */
+function restoreTo(screen){
+  if(!screen) return false;
+  try{
+    if(/^s2-/.test(screen)){ enterApp(); return true; }                                  // Learning
+    if(/^s1-/.test(screen)){ if(state.assessment){ enterApp(); return true; } enterJourney(); return true; } // Assessment
+    if(/^s3-/.test(screen)){ if(!state.unlocked[3]) return false; showTabbar(); if(typeof renderCrisisCards==="function") renderCrisisCards(); go("s3-select"); setTab("t-crises"); return true; } // Historical Crises + Investment Simulation
+    if(/^s4-/.test(screen)){ if(!state.unlocked[4]) return false; showTabbar(); if(typeof scRender==="function") scRender(); go("s4-home"); setTab("t-crises"); return true; } // AI Scenarios (part of the Crises journey)
+    if(/^s7-/.test(screen)){ showTabbar(); go("s7-bank"); return true; }                 // Banking
+    if(/^s5-|^s6-|^s8-|^s9-/.test(screen)){ showTabbar(); if(typeof syncRewards==="function") syncRewards(); go("s6-home"); setTab("t-reward"); return true; } // Insights / Rewards / Leaderboard / Settings
+  }catch(e){}
+  return false;
+}
+/* premium landing (s0-splash) → ALWAYS require authentication next.
+   Saved account/progress is kept, but authentication is never auto-skipped on load or refresh.
+   A returning user opens in Sign In mode and, after authenticating, is restored to their last position. */
 function afterLanding(){
   if(cur!=="s0-splash") return;
   clearTimeout(splashT);
-  if(currentUser()) enterJourney();                       // signed in → into the app journey
-  else if(!DB.get("onboarded",false)) go("s-about");       // first run → game introduction
-  else goAuth();                                           // seen intro, not signed in → sign in / sign up
+  goAuth();   // never bypass authentication because of saved local state
 }
-function startSplash(){ go("s0-splash"); clearTimeout(splashT); splashT=setTimeout(afterLanding, 2800); }
+/* the landing waits for the user's Get Started / tap — a deliberate premium landing, no auto-skip */
+function startSplash(){ go("s0-splash"); clearTimeout(splashT); syncLandingPill(); }
 function landingTap(){ afterLanding(); }
 function skipSplash(){ afterLanding(); }
 function enterApp(){ state.unlocked[2]=true; save(); syncHub(); showTabbar(); go("s2-hub"); setTab("t-learn"); }
+/* landing language toggle — instant, no reload; mirrors the auth language pill */
+function syncLandingPill(){ var lang=state.lang||"en"; document.querySelectorAll("#landing-langpill button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-plang")===lang); }); }
+function landingSetLang(lang){ state.langChosen=true; applyLang(lang); syncLandingPill(); if(typeof syncLangPill==="function") syncLangPill(); save(); }
 
 /* ================= AUTH · SIGN UP / SIGN IN (mock, on-device) ================= */
 let authMode="signup"; // "signup" | "signin"
@@ -664,7 +1363,7 @@ function isValidEmail(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((e||"").trim(
 function getUsers(){ return DB.get("users",{})||{}; }
 function currentUser(){ const a=DB.get("auth",null); return a&&a.email?a:null; }
 function setAuthError(msg){ const el=$("auth-err"); if(el) el.textContent=msg||""; }
-function clearAuthError(){ setAuthError(""); ["auth-email","auth-pass","auth-confirm"].forEach(id=>{const el=$(id);if(el)el.classList.remove("bad");}); }
+function clearAuthError(){ setAuthError(""); ["auth-name","auth-email","auth-pass","auth-confirm"].forEach(id=>{const el=$(id);if(el)el.classList.remove("bad");}); }
 function markBad(id){ const el=$(id); if(el) el.classList.add("bad"); }
 
 function atr(en){ return (state.lang==="ar" && AR[en]!=null) ? AR[en] : en; }
@@ -678,14 +1377,21 @@ function setAuthMode(mode){
   $("auth-google-label").textContent = atr("Continue with Google");
   var chev = state.lang==="ar" ? "\u2039" : "\u203A"; // point the chevron with the reading direction
   $("auth-submit").textContent = (signup ? atr("Create account") : atr("Sign in")) + "  " + chev;
+  $("auth-name-field").style.display = signup ? "" : "none";
+  var nameEl=$("auth-name"); if(nameEl) nameEl.placeholder = atr("Your full name");
   $("auth-confirm-field").style.display = signup ? "" : "none";
   $("auth-forgot").style.display = signup ? "none" : "block";
   $("auth-toggle-text").textContent = signup ? atr("Already have an account?") : atr("Don't have an account?");
   $("auth-toggle-btn").textContent  = signup ? atr("Sign in") : atr("Create account");
+  var cta=$("auth-email-cta-label"); if(cta) cta.textContent = signup ? atr("Create Account with Email") : atr("Sign in with Email");
   $("auth-pass").setAttribute("autocomplete", signup ? "new-password" : "current-password");
   clearAuthError();
 }
-function toggleAuthMode(){ setAuthMode(authMode==="signup"?"signin":"signup"); }
+/* progressive disclosure — social + one email button first; reveal the fields on demand (Revolut/Coinbase style) */
+let authEmailOpen=false;
+function openEmailAuth(){ authEmailOpen=true; var f=$("auth-email-form"); if(f) f.classList.remove("closed"); var c=$("auth-email-cta"); if(c) c.style.display="none"; clearAuthError(); var first=$(authMode==="signup"?"auth-name":"auth-email"); if(first) setTimeout(function(){ try{ first.focus(); }catch(e){} },60); }
+function closeEmailAuth(){ authEmailOpen=false; var f=$("auth-email-form"); if(f) f.classList.add("closed"); var c=$("auth-email-cta"); if(c) c.style.display=""; clearAuthError(); }
+function toggleAuthMode(){ setAuthMode(authMode==="signup"?"signin":"signup"); closeEmailAuth(); }
 
 /* compact EN | ع language pill on the auth screen */
 function syncLangPill(){
@@ -703,50 +1409,59 @@ function authSetLang(lang){
 }
 
 function onAuthSuccess(email, provider){
-  DB.set("auth",{ email:email||"", provider:provider||"password", ts:Date.now() });
-  ["auth-email","auth-pass","auth-confirm"].forEach(id=>{const el=$(id);if(el)el.value="";});
-  clearAuthError();
-  toast(provider&&provider!=="password" ? ("Signed in with "+provider.charAt(0).toUpperCase()+provider.slice(1)) : (authMode==="signup"?"Account created":"Signed in"));
-  enterJourney(); // continue into the existing Risk & Rise journey
+  const u=(getUsers()[email]||{});
+  const returning=(authMode==="signin");
+  DB.set("auth",{ email:email||"", provider:provider||"password", ts:Date.now(), name:u.name||"" });
+  ["auth-name","auth-email","auth-pass","auth-confirm"].forEach(id=>{const el=$(id);if(el)el.value="";});
+  clearAuthError(); closeEmailAuth();
+  toast(provider&&provider!=="password" ? (atr("Signed in with")+" "+provider.charAt(0).toUpperCase()+provider.slice(1)) : (authMode==="signup"?atr("Account created"):atr("Signed in")));
+  // Every successful authentication (Email Sign Up / Email Sign In / Google / Apple) goes to the existing
+  // "Choose Your Learning Style" screen next — it is never skipped. The mode is saved, then the flow continues.
+  goLearnStyle(false);
 }
 
 function submitAuth(){
   const email=($("auth-email").value||"").trim().toLowerCase();
   const pass=$("auth-pass").value||"";
   clearAuthError();
-  if(!isValidEmail(email)){ markBad("auth-email"); setAuthError("Please enter a valid email address."); return; }
-  if(pass.length<6){ markBad("auth-pass"); setAuthError("Password must be at least 6 characters."); return; }
+  if(authMode==="signup"){
+    const name=($("auth-name").value||"").trim();
+    if(!name){ markBad("auth-name"); setAuthError(atr("Please enter your full name.")); return; }
+  }
+  if(!isValidEmail(email)){ markBad("auth-email"); setAuthError(atr("Please enter a valid email address.")); return; }
+  if(pass.length<6){ markBad("auth-pass"); setAuthError(atr("Password must be at least 6 characters.")); return; }
   const users=getUsers();
   if(authMode==="signup"){
+    const name=($("auth-name").value||"").trim();
     const confirm=$("auth-confirm").value||"";
-    if(pass!==confirm){ markBad("auth-confirm"); setAuthError("Passwords do not match."); return; }
-    if(users[email]){ setAuthError("An account with this email already exists. Try signing in."); return; }
-    users[email]={ pass:pass, created:Date.now() }; DB.set("users",users);
+    if(pass!==confirm){ markBad("auth-confirm"); setAuthError(atr("Passwords do not match.")); return; }
+    if(users[email]){ setAuthError(atr("An account with this email already exists. Try signing in.")); return; }
+    users[email]={ pass:pass, name:name, created:Date.now() }; DB.set("users",users);
     onAuthSuccess(email,"password");
   } else {
-    if(!users[email]){ markBad("auth-email"); setAuthError("No account found for this email. Create one instead."); return; }
-    if(users[email].pass!==pass){ markBad("auth-pass"); setAuthError("Incorrect password. Try again or reset it."); return; }
+    if(!users[email]){ markBad("auth-email"); setAuthError(atr("No account found for this email. Create one instead.")); return; }
+    if(users[email].pass!==pass){ markBad("auth-pass"); setAuthError(atr("Incorrect password. Try again or reset it.")); return; }
     onAuthSuccess(email,"password");
   }
 }
 function mockSocial(provider){
   const email="demo@"+provider+".com";
-  const users=getUsers(); if(!users[email]){ users[email]={ pass:"(social)", created:Date.now(), social:provider }; DB.set("users",users); }
+  const users=getUsers(); if(!users[email]){ users[email]={ pass:"(social)", name:(provider.charAt(0).toUpperCase()+provider.slice(1)+" User"), created:Date.now(), social:provider }; DB.set("users",users); }
   onAuthSuccess(email,provider);
 }
 function forgotPassword(){
   const email=($("auth-email").value||"").trim().toLowerCase();
-  if(!isValidEmail(email)){ markBad("auth-email"); setAuthError("Enter your email above, then tap Forgot Password."); return; }
+  if(!isValidEmail(email)){ markBad("auth-email"); setAuthError(atr("Enter your email above, then tap Forgot Password.")); return; }
   clearAuthError();
-  toast("Password reset link sent to "+email+" (demo)");
+  toast(atr("Password reset link sent to")+" "+email+" (demo)");
 }
 function signOut(){
   DB.set("auth",null);
-  ["auth-email","auth-pass","auth-confirm"].forEach(id=>{const el=$(id);if(el)el.value="";});
+  ["auth-name","auth-email","auth-pass","auth-confirm"].forEach(id=>{const el=$(id);if(el)el.value="";});
   setAuthMode("signin");
   syncLangPill();
   $("tabbar").style.display="none"; $("coachfab").style.display="none";
-  go("s-auth"); toast("Signed out");
+  go("s-auth"); toast(atr("Signed out"));
 }
 function bootAuth(){
   syncLangPill();
@@ -755,7 +1470,7 @@ function bootAuth(){
 }
 
 /* ================= FIRST-RUN: branded landing → introduction → sign in / sign up ================= */
-function goAuth(){ setAuthMode(currentUser()?"signin":"signup"); syncLangPill(); $("tabbar").style.display="none"; $("coachfab").style.display="none"; go("s-auth"); }
+function goAuth(){ setAuthMode(currentUser()?"signin":"signup"); closeEmailAuth(); syncLangPill(); $("tabbar").style.display="none"; $("coachfab").style.display="none"; go("s-auth"); }
 /* boot always opens on the existing Risk & Rise branded landing screen */
 function boot(){
   syncLangPill();
@@ -777,6 +1492,11 @@ function onbGo(i){ onbIndex=Math.max(0,Math.min(2,i)); onbRender(); }
 function onbNext(){ if(onbIndex<2) onbGo(onbIndex+1); else go("s-about"); }
 function onbSkip(){ go("s-about"); }
 function startJourney(){ DB.set("onboarded",true); goAuth(); }
+/* Game Introduction is preserved and reachable from Settings; it is no longer a startup gate. */
+let aboutFrom=null;
+function viewIntro(){ aboutFrom = (cur && cur!=="s-about") ? cur : "s9-settings"; go("s-about"); }
+function aboutBack(){ var dest=aboutFrom; aboutFrom=null; if(dest && dest!=="s-about" && dest!=="s0-splash"){ showTabbar(); go(dest); } else { go("s0-splash"); } }
+function aboutContinue(){ if(aboutFrom){ aboutBack(); } else { startJourney(); } }
 
 /* swipe gestures for the onboarding carousel */
 (function(){
@@ -818,30 +1538,28 @@ function renderSimGate(){
   }
 }
 function openSimulation(){
-  if(!crisesAllDone()){                 // locked until every historical crisis is completed
-    renderSimGate();
-    toast(tr("Complete all Historical Crises to unlock Investment Simulation."));
-    return;
-  }
+  // Investment Simulation is now a first-class primary tab — open it directly from the bottom navigation.
   go("s3-sim");
   if(window.RRSim && typeof RRSim.mount==="function"){
     RRSim.mount($("sim-root"), {
-      onExit:function(){ go("s3-select"); setTab("t-crises"); renderCrisisCards(); },
+      onExit:function(){ showTabbar(); go("s2-hub"); setTab("t-learn"); },
       onComplete:function(res){
         if(!state.simDone){ state.xp=(state.xp||0)+150; state.simDone=true; }
         state.lastSim=res; save();
         showTabbar(); if(typeof syncRewards==="function") syncRewards();
         go("s6-home"); setTab("t-reward");
         var pl = res && res.start ? Math.round((res.pl/res.start)*100) : 0;
-        toast("Simulation complete \u00B7 +150 XP \u00B7 "+(pl>=0?"+":"")+pl+"% return");
+        toast(state.lang==="ar"
+          ? ("\u0627\u0643\u062A\u0645\u0644\u062A \u0627\u0644\u0645\u062D\u0627\u0643\u0627\u0629 \u00B7 +150 \u0646\u0642\u0637\u0629 \u062E\u0628\u0631\u0629 \u00B7 \u0639\u0627\u0626\u062F "+(pl>=0?"+":"")+pl+"%")
+          : ("Simulation complete \u00B7 +150 XP \u00B7 "+(pl>=0?"+":"")+pl+"% return"));
       }
     });
   }
 }
 function unlockStage(n){
   state.unlocked[n]=true; save();
-  if(n===3){const t=$("t-crises");t.classList.remove("locked");const l=t.querySelector(".lock");if(l)l.remove();}
-  if(n===4){const t=$("t-scen");t.classList.remove("locked");const l=t.querySelector(".lock");if(l)l.remove();}
+  if(n===3){const t=$("t-crises");if(t){t.classList.remove("locked");const l=t.querySelector(".lock");if(l)l.remove();}}
+  if(n===4){const t=$("t-scen");if(t){t.classList.remove("locked");const l=t.querySelector(".lock");if(l)l.remove();}} // t-scen removed from nav; scenarios live inside the Crises journey now
 }
 function tabGo(tab,screen,stage){
   if(!state.unlocked[stage]){ toast(stage===3?tr("Complete a lesson to unlock Crises"):tr("Survive a crisis to unlock AI Scenarios")); return; }
@@ -1090,12 +1808,12 @@ const lessons=[
   mqPool:[
    {q:"Investing is best thought of as…",opts:[["A way to get rich this week",false],["Owning assets that grow over time",true],["Guaranteed profit",false]],
     right:"Correct — investing is long-term ownership of growth, not a quick win.",wrong:"Investing is long-term ownership of growing assets — not a guaranteed or quick win."},
-   {q:"You have SAR 5,000 you won't need for 10 years. The smartest first move is to…",opts:[["Put it all in one stock a friend hyped",false],["Invest in a diversified fund and let it compound",true],["Keep it in cash so it never drops",false]],
+   {q:"You have 5,000 ﷼ you won't need for 10 years. The smartest first move is to…",opts:[["Put it all in one stock a friend hyped",false],["Invest in a diversified fund and let it compound",true],["Keep it in cash so it never drops",false]],
     right:"Right — a long horizon plus diversified, compounding growth is the core of investing.",wrong:"With a 10-year horizon, diversified compounding growth beats a single hot tip or idle cash."},
    {q:"A colleague doubled their money in a month on a meme stock. The wise takeaway is…",opts:[["Copy them with your savings immediately",false],["That's speculation and luck — not a repeatable strategy",true],["Borrow money to catch up",false]],
     right:"Exactly — one lucky run isn't a strategy you can rely on.",wrong:"A single lucky, speculative win isn't a repeatable strategy — don't chase it with your savings."}
   ],
-  exPrompt:"Split SAR 10,000 across three assets to build your first balanced starter mix."},
+  exPrompt:"Split 10,000 ﷼ across three assets to build your first balanced starter mix."},
  {topic:"Risk Management",icon:"⚖️",title:"Don't bet the farm",hero:"⚖️",head:"Don't put all eggs in one basket",
   body:"Concentration risk is when too much money sits in one stock or sector. If it falls, your whole portfolio falls with it.",
   personal:"A single asset crashing 60% barely stings if it's only 8% of your portfolio. That's risk sizing.",
@@ -1107,7 +1825,7 @@ const lessons=[
    {q:"Which choice takes the LEAST risk of a catastrophic, unrecoverable loss?",opts:[["100% in one high-growth stock",false],["A mix sized so no single loss is fatal",true],["All savings into one crypto coin",false]],
     right:"Exactly — spreading and sizing risk is what prevents a knockout blow.",wrong:"Concentrating everything in one bet risks a fatal loss; a sized, spread mix protects you."}
   ],
-  exPrompt:"Re-balance SAR 10,000 so no single asset dominates — aim for a lower-risk spread."},
+  exPrompt:"Re-balance 10,000 ﷼ so no single asset dominates — aim for a lower-risk spread."},
  {topic:"Diversification",icon:"🧩",title:"Spreading smartly",hero:"🧩",head:"Diversification, done right",
   body:"Good diversification spreads across assets that don't all move together — so a fall in one is cushioned by others.",
   personal:"Owning 10 tech stocks isn't diversified — they move together. Mixing sectors and asset types is what counts.",
@@ -1119,7 +1837,7 @@ const lessons=[
    {q:"A sector in your mix crashes 40%, but your whole portfolio only dips 8%. Why?",opts:[["Pure luck",false],["Diversification spread risk across assets that didn't all fall together",true],["The crash wasn't real",false]],
     right:"Exactly — that cushioning effect is diversification doing its job.",wrong:"The small dip is diversification at work: uncorrelated assets absorbed the sector's crash."}
   ],
-  exPrompt:"Allocate SAR 10,000 across assets that won't all crash at the same time."},
+  exPrompt:"Allocate 10,000 ﷼ across assets that won't all crash at the same time."},
  {topic:"Market Behavior",icon:"📊",title:"Fear & greed",hero:"📊",head:"Markets are driven by emotion",
   body:"Prices swing on sentiment as much as fundamentals. Understanding fear and greed helps you avoid buying high and selling low.",
   personal:"The hardest trades feel wrong: buying when others panic, trimming when others celebrate. Discipline beats instinct.",
@@ -1204,9 +1922,19 @@ function openLesson(i){
   $("les-topic").textContent=(state.lang==="ar"?"المرحلة 2 · ":"Stage 2 · ")+tr(l.topic);
   $("les-title").textContent=tr(l.title);
   $("les-hero").textContent=l.hero;
-  $("les-head").textContent=tr(l.head);
-  $("les-body").textContent=tr(l.body);
-  $("les-personal").textContent=tr(l.personal);
+  var lHead=tr(l.head), lBody=tr(l.body), lPersonal=tr(l.personal);
+  $("les-head").textContent=eduText(lHead);
+  $("les-body").textContent=eduText(lBody);
+  $("les-personal").textContent=eduText(lPersonal);
+  // Inclusive learning adaptations for this lesson (Vision read-aloud · Easy plain-language definitions)
+  var adapt=$("les-adapt");
+  if(adapt){
+    var html="";
+    var speakText=(lHead+". "+lBody+". "+lPersonal).replace(/"/g,"&quot;");
+    html+='<button class="tts-btn" onclick="speak(this.getAttribute(\'data-read\'))" data-read="'+eduText(lHead+". "+lBody+". "+lPersonal).replace(/"/g,"&quot;")+'"><svg viewBox="0 0 24 24" fill="none"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4 4 0 010 7" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg> '+atr("Read lesson aloud")+'</button>';
+    html+=easyDefsFor(lBody+" "+lHead);
+    adapt.innerHTML=html;
+  }
   // mini quiz
   // mini quiz — draw a fresh scenario question from the lesson's pool (replay value)
   const pool=l.mqPool||[l.mq];
@@ -1370,9 +2098,10 @@ function crisisDecide(k){
 }
 function afterCrisis(){
   challengeProgress("crisis");
-  if(!state.unlocked[4]){ unlockStage(4); toast(tr("AI Scenarios unlocked")); }
+  if(!state.unlocked[4]){ unlockStage(4); }
   renderCrisisCards();
-  go("s4-home"); setTab("t-scen");
+  // AI Scenario is now the natural extension of the crisis experience — stay within the Crises journey
+  showTabbar(); if(typeof scRender==="function") scRender(); go("s4-home"); setTab("t-crises");
 }
 
 /* ================= STAGE 4 · AI SCENARIOS (reused engine) ================= */
@@ -1383,19 +2112,19 @@ const scenarios=[
   s:32,sl:"Fearful",
   assets:[{n:"Tech Sector",v:"-4.1% ↓",c:"negc"},{n:"Bonds",v:"+2.3% ↑",c:"pos"},{n:"Gold",v:"+1.9% ↑",c:"pos"}],
   options:[
-   {label:"Buy more tech on the dip",pnl:"−SAR 610",val:"−2.1%",imp:"Tech weight 41% → 46%",risk:["High","hi"],
+   {label:"Buy more tech on the dip",pnl:"−610 ﷼",val:"−2.1%",imp:"Tech weight 41% → 46%",risk:["High","hi"],
     mentor:"Adding to a falling sector can pay off long-term, but you increased concentration right as rates pressure valuations. Experienced investors average in slowly rather than all at once.",
     lesson:"Averaging down works only if you also manage position size."},
-   {label:"Hold your positions",pnl:"−SAR 180",val:"−0.6%",imp:"Allocation unchanged",risk:["Moderate","mid"],
+   {label:"Hold your positions",pnl:"−180 ﷼",val:"−0.6%",imp:"Allocation unchanged",risk:["Moderate","mid"],
     mentor:"Doing nothing is a real strategy. You avoided panic-selling and kept your compounding intact, though a heavy tech tilt still leaves you exposed if hikes continue.",
     lesson:"Time in the market usually beats timing the market."},
-   {label:"Sell part, add bonds",pnl:"+SAR 90",val:"+0.3%",imp:"Tech 41% → 32%, Bonds +9%",risk:["Lower","lo"],
+   {label:"Sell part, add bonds",pnl:"+90 ﷼",val:"+0.3%",imp:"Tech 41% → 32%, Bonds +9%",risk:["Lower","lo"],
     mentor:"Trimming into strength in bonds is a classic rate-hike hedge — you reduced risk without abandoning the market. The trade-off is a smaller rebound if tech recovers fast.",
     lesson:"Rebalancing turns volatility into a discipline, not a threat."},
-   {label:"Sell everything to cash",pnl:"SAR 0 realized",val:"0.0%",imp:"100% cash",risk:["Lower","lo"],
+   {label:"Sell everything to cash",pnl:"0 ﷼ realized",val:"0.0%",imp:"100% cash",risk:["Lower","lo"],
     mentor:"Cash feels safe and removes stress, but you locked in the drawdown and now face the hard question of when to get back in. Markets often rebound before the news feels better.",
     lesson:"Being out of the market is itself a risky bet."},
-   {label:"Wait for the next data print",pnl:"SAR 0",val:"0.0%",imp:"No change",risk:["Moderate","mid"],
+   {label:"Wait for the next data print",pnl:"0 ﷼",val:"0.0%",imp:"No change",risk:["Moderate","mid"],
     mentor:"Waiting for the next inflation report is reasonable, but 'wait' can quietly become indecision. Define in advance what data would actually change your mind.",
     lesson:"A plan with triggers beats reacting headline by headline."}
   ]
@@ -1406,16 +2135,16 @@ const scenarios=[
   s:80,sl:"Greedy",
   assets:[{n:"Your Chip Holding",v:"+12.4% ↑",c:"pos"},{n:"AI Sector",v:"+6.1% ↑",c:"pos"},{n:"Bonds",v:"-0.5% ↓",c:"negc"}],
   options:[
-   {label:"Buy more to ride momentum",pnl:"+SAR 540",val:"+1.8%",imp:"Single stock 22% → 29%",risk:["High","hi"],
+   {label:"Buy more to ride momentum",pnl:"+540 ﷼",val:"+1.8%",imp:"Single stock 22% → 29%",risk:["High","hi"],
     mentor:"Momentum is real, but buying after a 12% gap means chasing. One stock at ~29% of your portfolio is a concentration bet that can reverse as fast as it rose.",
     lesson:"Great company ≠ great price. Valuation still matters."},
-   {label:"Hold and let it run",pnl:"+SAR 300",val:"+1.0%",imp:"Allocation unchanged",risk:["Moderate","mid"],
+   {label:"Hold and let it run",pnl:"+300 ﷼",val:"+1.0%",imp:"Allocation unchanged",risk:["Moderate","mid"],
     mentor:"Letting winners run is how big returns are made, and you captured the full move. Just stay aware that your position is now a larger share of your risk.",
     lesson:"Let winners run — but know how big they've become."},
-   {label:"Sell part, lock in profit",pnl:"+SAR 210 realized",val:"+0.7%",imp:"Stock 22% → 15%",risk:["Lower","lo"],
+   {label:"Sell part, lock in profit",pnl:"+210 ﷼ realized",val:"+0.7%",imp:"Stock 22% → 15%",risk:["Lower","lo"],
     mentor:"Taking some profit after a spike de-risks the position while keeping upside — a tactic pros call 'selling down to the sleeping point.' You do cap gains if the rally continues.",
     lesson:"You never go broke taking a sensible profit."},
-   {label:"Sell everything, take the win",pnl:"+SAR 720 realized",val:"+2.4%",imp:"Position closed",risk:["Lower","lo"],
+   {label:"Sell everything, take the win",pnl:"+720 ﷼ realized",val:"+2.4%",imp:"Position closed",risk:["Lower","lo"],
     mentor:"Booking the full gain feels great and removes single-stock risk, but you exit a business that just raised guidance — and may owe more in a taxable account. Ask what you'll do with the cash.",
     lesson:"Selling a winner has an opportunity cost, not just a payoff."}
   ]
@@ -1426,19 +2155,19 @@ const scenarios=[
   s:18,sl:"Panic",
   assets:[{n:"Bank Stocks",v:"-9.3% ↓",c:"negc"},{n:"Gold",v:"+4.6% ↑",c:"pos"},{n:"Treasuries",v:"+3.2% ↑",c:"pos"}],
   options:[
-   {label:"Buy quality banks cheap",pnl:"−SAR 480",val:"−1.6%",imp:"Financials 18% → 24%",risk:["High","hi"],
+   {label:"Buy quality banks cheap",pnl:"−480 ﷼",val:"−1.6%",imp:"Financials 18% → 24%",risk:["High","hi"],
     mentor:"Crises can create bargains in strong banks, but contagion is unpredictable and you're catching a falling knife. Size any purchase so a further drop won't force you to sell.",
     lesson:"In a panic, survival matters more than being early."},
-   {label:"Hold and ride it out",pnl:"−SAR 210",val:"−0.7%",imp:"Allocation unchanged",risk:["Moderate","mid"],
+   {label:"Hold and ride it out",pnl:"−210 ﷼",val:"−0.7%",imp:"Allocation unchanged",risk:["Moderate","mid"],
     mentor:"If your banks are well-capitalized, holding avoids selling into fear. The risk is that sentiment, not fundamentals, drives prices in the short run.",
     lesson:"Markets can stay irrational longer than they feel survivable."},
-   {label:"Sell part, raise cash",pnl:"−SAR 120 realized",val:"−0.4%",imp:"Financials 18% → 9%, cash +9%",risk:["Lower","lo"],
+   {label:"Sell part, raise cash",pnl:"−120 ﷼ realized",val:"−0.4%",imp:"Financials 18% → 9%, cash +9%",risk:["Lower","lo"],
     mentor:"Cutting exposure to a spreading crisis is prudent risk management, and cash gives you options if better opportunities appear. You accept a small realized loss for peace of mind.",
     lesson:"Reducing risk in uncertainty is defense, not defeat."},
-   {label:"Rotate into safe havens",pnl:"+SAR 160",val:"+0.5%",imp:"Added gold + treasuries",risk:["Lower","lo"],
+   {label:"Rotate into safe havens",pnl:"+160 ﷼",val:"+0.5%",imp:"Added gold + treasuries",risk:["Lower","lo"],
     mentor:"Moving toward gold and treasuries is a textbook flight-to-safety and it worked here. Just remember havens can lag badly once confidence returns.",
     lesson:"Diversification across asset types cushions single-sector shocks."},
-   {label:"Wait for regulators to act",pnl:"SAR 0",val:"0.0%",imp:"No change",risk:["Moderate","mid"],
+   {label:"Wait for regulators to act",pnl:"0 ﷼",val:"0.0%",imp:"No change",risk:["Moderate","mid"],
     mentor:"Central banks often backstop banking panics, so waiting can be wise. But 'wait' without a trigger can mean freezing while the situation evolves against you.",
     lesson:"Know in advance what news would make you act."}
   ]
@@ -1449,16 +2178,16 @@ const scenarios=[
   s:44,sl:"Volatile",
   assets:[{n:"Energy Stocks",v:"+6.8% ↑",c:"pos"},{n:"Airlines",v:"-5.4% ↓",c:"negc"},{n:"Gold",v:"+2.1% ↑",c:"pos"}],
   options:[
-   {label:"Buy energy to catch the move",pnl:"+SAR 260",val:"+0.9%",imp:"Energy 8% → 15%",risk:["High","hi"],
+   {label:"Buy energy to catch the move",pnl:"+260 ﷼",val:"+0.9%",imp:"Energy 8% → 15%",risk:["High","hi"],
     mentor:"Energy benefits directly from the shock, but supply spikes can reverse the moment the disruption eases. You're partly betting on geopolitics, which is hard to forecast.",
     lesson:"Chasing a headline is speculation, not investing."},
-   {label:"Hold a diversified book",pnl:"+SAR 40",val:"+0.1%",imp:"Allocation unchanged",risk:["Lower","lo"],
+   {label:"Hold a diversified book",pnl:"+40 ﷼",val:"+0.1%",imp:"Allocation unchanged",risk:["Lower","lo"],
     mentor:"Because you hold a mix, your energy gains offset your airline losses — that's diversification quietly doing its job. Nothing dramatic, which is exactly the point.",
     lesson:"A diversified portfolio turns a shock into a wash."},
-   {label:"Sell airlines to cut losses",pnl:"−SAR 150 realized",val:"−0.5%",imp:"Airlines trimmed to 0%",risk:["Moderate","mid"],
+   {label:"Sell airlines to cut losses",pnl:"−150 ﷼ realized",val:"−0.5%",imp:"Airlines trimmed to 0%",risk:["Moderate","mid"],
     mentor:"Exiting the most-hurt names limits damage if oil stays high, but if the disruption resolves quickly you'll have sold the biggest rebound candidates.",
     lesson:"Cutting a loser is valid — just not purely out of fear."},
-   {label:"Wait one week for clarity",pnl:"SAR 0",val:"0.0%",imp:"No change",risk:["Moderate","mid"],
+   {label:"Wait one week for clarity",pnl:"0 ﷼",val:"0.0%",imp:"No change",risk:["Moderate","mid"],
     mentor:"Supply shocks are noisy; a week can reveal whether this is temporary or structural. The cost is missing the sharpest moves in either direction.",
     lesson:"Patience is cheap when the outcome is genuinely unknown."}
   ]
@@ -1469,16 +2198,16 @@ const scenarios=[
   s:28,sl:"Anxious",
   assets:[{n:"Your Holding",v:"-18.2% ↓",c:"negc"},{n:"Its Sector",v:"-2.4% ↓",c:"negc"},{n:"Cash",v:"0.0%",c:"mono"}],
   options:[
-   {label:"Buy the dip — overreaction?",pnl:"−SAR 390",val:"−1.3%",imp:"Position 12% → 17%",risk:["High","hi"],
+   {label:"Buy the dip — overreaction?",pnl:"−390 ﷼",val:"−1.3%",imp:"Position 12% → 17%",risk:["High","hi"],
     mentor:"Sometimes reports are wrong and the drop is a gift, but accounting fraud is the one problem that can take a stock to zero. Adding before the facts are known is a large gamble.",
     lesson:"When the numbers themselves are in doubt, so is everything."},
-   {label:"Hold until facts emerge",pnl:"−SAR 160",val:"−0.5%",imp:"Allocation unchanged",risk:["High","hi"],
+   {label:"Hold until facts emerge",pnl:"−160 ﷼",val:"−0.5%",imp:"Allocation unchanged",risk:["High","hi"],
     mentor:"Holding avoids selling on an unproven allegation, but if fraud is confirmed, losses can deepen fast. Weigh how much of your portfolio you're willing to risk on being right.",
     lesson:"Governance and trust are part of a company's value."},
-   {label:"Sell part to reduce exposure",pnl:"−SAR 210 realized",val:"−0.7%",imp:"Position 12% → 6%",risk:["Moderate","mid"],
+   {label:"Sell part to reduce exposure",pnl:"−210 ﷼ realized",val:"−0.7%",imp:"Position 12% → 6%",risk:["Moderate","mid"],
     mentor:"Halving the position respects the uncertainty — you stay in if it's cleared, but survive if it isn't. This 'split the difference' move is underrated in ambiguous situations.",
     lesson:"You can act decisively without betting everything on one view."},
-   {label:"Sell everything now",pnl:"−SAR 430 realized",val:"−1.4%",imp:"Position closed",risk:["Lower","lo"],
+   {label:"Sell everything now",pnl:"−430 ﷼ realized",val:"−1.4%",imp:"Position closed",risk:["Lower","lo"],
     mentor:"Exiting fully removes tail risk and frees you from a broken thesis. The downside is a painful realized loss if the allegations prove false and the stock recovers.",
     lesson:"Protecting capital is the first rule; you can't compound from zero."}
   ]
@@ -1489,16 +2218,16 @@ const scenarios=[
   s:20,sl:"Fearful",
   assets:[{n:"Global Markets",v:"-11.6% ↓",c:"negc"},{n:"Travel & Retail",v:"-19.3% ↓",c:"negc"},{n:"Healthcare",v:"+3.8% ↑",c:"pos"}],
   options:[
-   {label:"Buy the crash aggressively",pnl:"−SAR 560",val:"−1.9%",imp:"Equity exposure +10%",risk:["High","hi"],
+   {label:"Buy the crash aggressively",pnl:"−560 ﷼",val:"−1.9%",imp:"Equity exposure +10%",risk:["High","hi"],
     mentor:"History rewards buyers of severe panics, but nobody rings a bell at the bottom and drawdowns can extend. Deploying in tranches would keep dry powder for a lower low.",
     lesson:"The best long-term entries feel the worst in the moment."},
-   {label:"Hold and stay invested",pnl:"−SAR 340",val:"−1.1%",imp:"Allocation unchanged",risk:["Moderate","mid"],
+   {label:"Hold and stay invested",pnl:"−340 ﷼",val:"−1.1%",imp:"Allocation unchanged",risk:["Moderate","mid"],
     mentor:"Staying invested through crashes is what captures the recovery — most gains cluster in a few sharp rebound days. The discomfort is the price of that admission.",
     lesson:"Missing the 10 best days can halve long-run returns."},
-   {label:"Shift toward defensives",pnl:"−SAR 90",val:"−0.3%",imp:"Added healthcare + staples",risk:["Lower","lo"],
+   {label:"Shift toward defensives",pnl:"−90 ﷼",val:"−0.3%",imp:"Added healthcare + staples",risk:["Lower","lo"],
     mentor:"Rotating toward healthcare and staples softened the blow while keeping you invested. You may lag when the cyclical rebound comes, but you sleep better now.",
     lesson:"Defensive sectors are shock absorbers, not the whole engine."},
-   {label:"Sell to cash, wait it out",pnl:"SAR 0 realized",val:"0.0%",imp:"Mostly cash",risk:["Lower","lo"],
+   {label:"Sell to cash, wait it out",pnl:"0 ﷼ realized",val:"0.0%",imp:"Mostly cash",risk:["Lower","lo"],
     mentor:"Cash removes the pain, but re-entry is the hard part — markets often bottom while headlines are still terrifying. Set a rule now for how you'll get back in.",
     lesson:"Emotional discipline matters most exactly when it's hardest."}
   ]
@@ -1509,16 +2238,16 @@ const scenarios=[
   s:66,sl:"Optimistic",
   assets:[{n:"Your Holding",v:"+8.2% ↑",c:"pos"},{n:"Suppliers",v:"+4.1% ↑",c:"pos"},{n:"Competitor",v:"-3.3% ↓",c:"negc"}],
   options:[
-   {label:"Buy more on the strength",pnl:"+SAR 300",val:"+1.0%",imp:"Position 15% → 20%",risk:["Moderate","mid"],
+   {label:"Buy more on the strength",pnl:"+300 ﷼",val:"+1.0%",imp:"Position 15% → 20%",risk:["Moderate","mid"],
     mentor:"Strong launches can start multi-quarter runs, so adding isn't unreasonable. Just check whether the good news is already priced in before you pay up.",
     lesson:"Buy the business and the price — not just the excitement."},
-   {label:"Hold and monitor sales data",pnl:"+SAR 190",val:"+0.6%",imp:"Allocation unchanged",risk:["Lower","lo"],
+   {label:"Hold and monitor sales data",pnl:"+190 ﷼",val:"+0.6%",imp:"Allocation unchanged",risk:["Lower","lo"],
     mentor:"Holding while you wait for real sell-through data is measured — hype fades, numbers don't. You participate in the move without over-committing on day one.",
     lesson:"Let evidence, not enthusiasm, size your conviction."},
-   {label:"Sell part to rebalance",pnl:"+SAR 140 realized",val:"+0.5%",imp:"Position 15% → 11%",risk:["Lower","lo"],
+   {label:"Sell part to rebalance",pnl:"+140 ﷼ realized",val:"+0.5%",imp:"Position 15% → 11%",risk:["Lower","lo"],
     mentor:"Trimming a position that grew on good news keeps your allocation intentional rather than letting one winner dominate. The cost is slightly less upside.",
     lesson:"Rebalancing keeps a portfolio from quietly becoming a single bet."},
-   {label:"Buy the beaten-down rival",pnl:"−SAR 70",val:"−0.2%",imp:"Added competitor 0% → 5%",risk:["High","hi"],
+   {label:"Buy the beaten-down rival",pnl:"−70 ﷼",val:"−0.2%",imp:"Added competitor 0% → 5%",risk:["High","hi"],
     mentor:"Contrarian bets on the loser can work if the market overreacts, but you're fighting clear momentum and a real product gap. Have a specific reason beyond 'it's cheaper.'",
     lesson:"Cheap can get cheaper without a catalyst to turn it."}
   ]
@@ -1529,16 +2258,16 @@ const scenarios=[
   s:34,sl:"Uneasy",
   assets:[{n:"EM Fund (USD)",v:"-13.7% ↓",c:"negc"},{n:"US Dollar",v:"+2.9% ↑",c:"pos"},{n:"Gold",v:"+1.8% ↑",c:"pos"}],
   options:[
-   {label:"Add — valuations look cheap",pnl:"−SAR 350",val:"−1.2%",imp:"EM 10% → 15%",risk:["High","hi"],
+   {label:"Add — valuations look cheap",pnl:"−350 ﷼",val:"−1.2%",imp:"EM 10% → 15%",risk:["High","hi"],
     mentor:"EM assets can snap back hard once a currency stabilizes, but timing that turn is notoriously difficult and the slide may not be over. Currency risk can swamp stock picking.",
     lesson:"Currency moves can dwarf the returns of the underlying assets."},
-   {label:"Hold your global mix",pnl:"−SAR 120",val:"−0.4%",imp:"Allocation unchanged",risk:["Moderate","mid"],
+   {label:"Hold your global mix",pnl:"−120 ﷼",val:"−0.4%",imp:"Allocation unchanged",risk:["Moderate","mid"],
     mentor:"Because EM is only a slice of a global portfolio, the damage is contained — a good argument for not over-allocating to any single region. Holding keeps your long-term thesis intact.",
     lesson:"Geographic diversification limits any one country's blow-up."},
-   {label:"Trim EM, add US dollar assets",pnl:"+SAR 60",val:"+0.2%",imp:"EM 10% → 5%, USD +5%",risk:["Lower","lo"],
+   {label:"Trim EM, add US dollar assets",pnl:"+60 ﷼",val:"+0.2%",imp:"EM 10% → 5%, USD +5%",risk:["Lower","lo"],
     mentor:"Reducing the shaken region and leaning into strength is sensible risk control during a currency spiral. You may miss the rebound, but you cut a compounding risk.",
     lesson:"Position sizing is your first defense against the unknown."},
-   {label:"Wait for the currency to settle",pnl:"SAR 0",val:"0.0%",imp:"No change",risk:["Moderate","mid"],
+   {label:"Wait for the currency to settle",pnl:"0 ﷼",val:"0.0%",imp:"No change",risk:["Moderate","mid"],
     mentor:"Currency crises often overshoot then stabilize, so patience can be rewarded. The danger is that 'waiting' becomes hoping — decide what stabilization actually looks like.",
     lesson:"Define your exit and entry rules before emotion takes over."}
   ]
@@ -1609,7 +2338,16 @@ function setSeq5(on){
   if(on){ const s5=document.querySelector('#seqmap span[data-st="5"]'); if(s5)s5.classList.add("act"); }
   else updateSeq(cur);
 }
-function pushMsg(t,who){const c=$("chat");const d=document.createElement("div");d.className="msg "+who;d.textContent=t;c.appendChild(d);c.scrollTop=c.scrollHeight;}
+function pushMsg(t,who){
+  const c=$("chat"); const d=document.createElement("div"); d.className="msg "+who;
+  if(who==="ai"){
+    t=eduText(t);                                   // Easy Learn: plain-language rewrite
+    const cap=document.createElement("div"); cap.className="cap-tag"; cap.textContent="📝 "+atr("Caption"); d.appendChild(cap); // Hearing: visible caption tag
+    const span=document.createElement("span"); span.textContent=t; d.appendChild(span);
+    if(currentMode()==="vision") setTimeout(function(){ speak(t); },160);   // Vision: narrate AI feedback aloud
+  } else { d.textContent=t; }
+  c.appendChild(d); c.scrollTop=c.scrollHeight;
+}
 function ask(q){
   if(q==="__insights"){ closeOverlay("coachOv"); openInsights(); return; }
   const label={"__perf":"Show my performance","__risk":"What's my risk level?","__mistake":"What mistakes am I making?"}[q]||q;
@@ -1622,16 +2360,16 @@ function openInsights(){
   const prog=Math.round(state.lessonProgress/lessons.length*100);
   $("ins-progress").textContent=prog+"%"; $("ins-progbar").style.width=prog+"%";
   const ar=state.lang==="ar";
-  $("ins-perf").textContent = done>0
+  $("ins-perf").textContent = eduText(done>0
     ? (ar ? ("سجّلت "+done+" قراراً مُقيّماً. جودة قراراتك تتحسّن مع الممارسة — واصل تطبيق الانضباط نفسه في السيناريوهات.")
           : ("You've logged "+done+" scored decision"+(done===1?"":"s")+". Decision quality is trending up as you practice — keep applying the same discipline in scenarios."))
     : (ar ? "لا قرارات مسجّلة بعد. أكمل درساً أو أزمة أو سيناريو وسأبدأ بتتبّع جودة قراراتك هنا."
-          : "No decisions logged yet. Complete a lesson, crisis, or scenario and I'll start tracking your decision quality here.");
-  $("ins-mistake").textContent = state.scenarioChoices.length
+          : "No decisions logged yet. Complete a lesson, crisis, or scenario and I'll start tracking your decision quality here."));
+  $("ins-mistake").textContent = eduText(state.scenarioChoices.length
     ? (ar ? "أحياناً تفرط في وزن أصل واحد تحت الضغط. الأمر يتحسّن — واصل تحجيم المراكز وفق مستوى مخاطرك."
           : "You occasionally over-weight a single asset under pressure. It's improving — keep sizing positions to your risk tier.")
     : (ar ? "بعد بضعة قرارات في السيناريوهات، سأبرز أنماطك المتكرّرة هنا."
-          : "Once you make a few scenario decisions, I'll surface your recurring patterns here.");
+          : "Once you make a few scenario decisions, I'll surface your recurring patterns here."));
   const a=state.assessment;
   if(a && a.comp){
     const entries=COMP_KEYS.map(k=>[k,a.comp[k]]);
@@ -1663,7 +2401,7 @@ const CHALLENGES=[
    go(){ showTabbar(); renderCrisisCards(); go("s3-select"); setTab("t-crises"); }},
   {id:"scenario", icon:"⚡", ic_bg:"rgba(157,123,255,.16)", title:"Trade an AI scenario", reward:"+80 XP", goal:1,
    locked(){ return !state.unlocked[4]; }, lockMsg:"Survive a crisis to unlock AI Scenarios",
-   go(){ showTabbar(); scRender(); go("s4-home"); setTab("t-scen"); }}
+   go(){ showTabbar(); scRender(); go("s4-home"); setTab("t-crises"); }}
 ];
 function chState(id){ return state.challenges[id]||(state.challenges[id]={accepted:false,done:false,count:0}); }
 function renderChallenges(){
@@ -1789,7 +2527,7 @@ function resetApp(){
   state={xp:4250,coins:12540,unlocked:{2:true,3:false,4:false},lessonProgress:0,assessment:null,journey:null,crisisChoices:{},scenarioChoices:[],decisions:0,lang:state.lang||"en",langChosen:!!state.langChosen,streak:state.streak||{count:0,last:null},challenges:{}};
   journey=[0,1,2,3,4];
   teams=teamsDefault.map(t=>({...t})); lbLastLeader=null;
-  ["t-crises","t-scen"].forEach(id=>{const t=$(id);t.classList.add("locked");if(!t.querySelector(".lock")){const s=document.createElement("span");s.className="lock";s.textContent="🔒";t.insertBefore(s,t.querySelector("span")||null);}});
+  ["t-crises"].forEach(id=>{const t=$(id);if(!t)return;t.classList.add("locked");if(!t.querySelector(".lock")){const s=document.createElement("span");s.className="lock";s.textContent="🔒";t.insertBefore(s,t.querySelector("span")||null);}});
   save();
   applyLang(state.lang||"en");
   syncHub(); syncRewards();
@@ -1807,10 +2545,131 @@ function applyPrefs(){
   app.classList.toggle("reduce-motion", !!prefs.reduceMotion);
   app.classList.remove("tsz-sm","tsz-md","tsz-lg"); app.classList.add("tsz-"+(prefs.textSize||"md"));
   const fab=$("coachfab"); if(fab){ const inApp=!noFab.includes(cur); fab.style.display=(inApp && prefs.companion!==false)?"grid":"none"; }
+  applyLearnMode();
+}
+/* ===================== INCLUSIVE FINANCIAL EDUCATION AI — mode engine ===================== */
+function currentMode(){ return (typeof prefs!=="undefined" && prefs.learnMode) || "standard"; }
+function applyLearnMode(){
+  const app=$("app"); if(!app) return;
+  const m=currentMode();
+  app.classList.remove("mode-standard","mode-vision","mode-hearing","mode-easy");
+  app.classList.add("mode-"+m);
+  window.__rrHearing = (m==="hearing");   // the simulation reads this to silence decorative audio
+  window.__rrEasy = (m==="easy");
+  // stop any narration when leaving Vision mode
+  if(m!=="vision"){ try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){} var f=$("ttsfab"); if(f){ f.style.display="none"; f.classList.remove("speaking"); } }
+  else { var ff=$("ttsfab"); if(ff){ const inApp=!noFab.includes(cur); ff.style.display=inApp?"grid":"none"; } }
+  // update the small in-app mode indicator label
+  document.querySelectorAll(".mode-pill .mode-pill-label").forEach(function(el){ el.textContent = modeLabel(m); });
+}
+function modeLabel(m){
+  const en={standard:"Standard",vision:"Vision Assist",hearing:"Hearing Assist",easy:"Easy Learn"};
+  const ar={standard:"عادي",vision:"مساعدة بصرية",hearing:"مساعدة سمعية",easy:"تعلّم مبسّط"};
+  return (state.lang==="ar"?ar:en)[m]||m;
+}
+function setLearnMode(m,quiet){
+  prefs.learnMode=m; savePrefs(); applyLearnMode();
+  try{ if(typeof syncSettingsUI==="function") syncSettingsUI(); }catch(e){}
+  if(!quiet){ toast(atr("Learning style updated")+": "+modeLabel(m)); }
+}
+
+/* ---- Choose Your Learning Style screen ---- */
+let pendingMode="standard", learnStyleFrom=null;
+function goLearnStyle(fromSettings){
+  learnStyleFrom = fromSettings ? "s9-settings" : null;
+  pendingMode = currentMode();
+  const bk=$("ls-back"); if(bk) bk.style.display = fromSettings ? "grid" : "none";
+  renderLearnStyleSel();
+  $("tabbar").style.display="none"; $("coachfab").style.display="none";
+  go("s-learnstyle");
+  if(typeof syncLandingPill==="function") syncLandingPill();
+  document.querySelectorAll("#ls-langpill button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-plang")===(state.lang||"en")); });
+}
+function selectLearnMode(m){ pendingMode=m; renderLearnStyleSel(); }
+function renderLearnStyleSel(){ document.querySelectorAll("#s-learnstyle .ls-card").forEach(function(c){ c.classList.toggle("sel", c.getAttribute("data-mode")===pendingMode); }); }
+function confirmLearnStyle(){
+  setLearnMode(pendingMode, true);
+  if(learnStyleFrom){ var d=learnStyleFrom; learnStyleFrom=null; showTabbar(); go(d); try{ syncSettingsUI(); }catch(e){} toast(atr("Learning style updated")+": "+modeLabel(pendingMode)); }
+  else {
+    // Learning Style chosen → new users begin the AI Skill Assessment; returning users keep their saved progress
+    if(state && state.assessment) resumeProgress();
+    else enterJourney();
+  }
+}
+function learnStyleBack(){ if(learnStyleFrom){ var d=learnStyleFrom; learnStyleFrom=null; showTabbar(); go(d); } else { if(state && state.assessment) resumeProgress(); else enterJourney(); } }
+
+/* ---- Text-to-speech (Vision Assist) ---- */
+function ttsLang(){ return state.lang==="ar" ? "ar-SA" : "en-US"; }
+function speak(text){
+  try{
+    if(!window.speechSynthesis || !text) return;
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(String(text).replace(/\s+/g," ").trim().slice(0,1400));
+    u.lang=ttsLang(); u.rate=.98; u.pitch=1;
+    var f=$("ttsfab"); if(f) f.classList.add("speaking");
+    u.onend=function(){ var ff=$("ttsfab"); if(ff) ff.classList.remove("speaking"); };
+    u.onerror=function(){ var ff=$("ttsfab"); if(ff) ff.classList.remove("speaking"); };
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+function stopSpeak(){ try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){} var f=$("ttsfab"); if(f) f.classList.remove("speaking"); }
+function readCurrent(){
+  if(window.speechSynthesis && speechSynthesis.speaking){ stopSpeak(); return; }
+  var el = (cur==="s3-sim") ? $("sim-root") : document.querySelector(".screen.on");
+  if(!el) return;
+  var txt=(el.innerText||el.textContent||"").replace(/\s+/g," ").trim();
+  if(txt) speak(txt);
+}
+
+/* ---- Easy Learn: plain-language simplification + auto definitions ---- */
+const EASY_GLOSSARY=[
+  {re:/diversification reduces concentration risk\.?/gi, en:"Spreading your money across different investments so one loss does not hurt your whole portfolio.", ar:"توزيع أموالك على استثمارات مختلفة حتى لا تضر خسارة واحدة محفظتك كلها."},
+  {re:/portfolio volatility/gi, en:"how much your investments go up and down", ar:"مقدار صعود وهبوط استثماراتك"},
+  {re:/\bdiversification\b/gi, en:"spreading your money across different investments", ar:"توزيع أموالك على استثمارات مختلفة"},
+  {re:/\bdiversify\b/gi, en:"spread your money across different investments", ar:"وزّع أموالك على استثمارات مختلفة"},
+  {re:/\bvolatility\b/gi, en:"how much prices go up and down", ar:"مقدار صعود وهبوط الأسعار"},
+  {re:/\bliquidity\b/gi, en:"how quickly you can turn it into cash", ar:"سرعة تحويله إلى نقد"},
+  {re:/\bconcentration risk\b/gi, en:"the danger of putting too much in one place", ar:"خطر وضع الكثير في مكان واحد"},
+  {re:/\basset allocation\b/gi, en:"how you split your money between investments", ar:"كيفية تقسيم أموالك بين الاستثمارات"},
+  {re:/\bhedge\b/gi, en:"protect against losses", ar:"الحماية من الخسائر"},
+  {re:/\binflation\b/gi, en:"prices slowly rising over time", ar:"ارتفاع الأسعار ببطء مع الوقت"},
+  {re:/\bequities\b/gi, en:"stocks (shares of companies)", ar:"الأسهم (حصص في الشركات)"},
+  {re:/\bfixed income\b/gi, en:"steady-payment investments like bonds", ar:"استثمارات ذات دفعات ثابتة مثل السندات"},
+  {re:/\bdrawdown\b/gi, en:"a drop from the highest value", ar:"انخفاض من أعلى قيمة"}
+];
+function simplify(text){
+  if(!text || currentMode()!=="easy") return text;
+  var t=String(text), ar=(state.lang==="ar");
+  EASY_GLOSSARY.forEach(function(g){ t=t.replace(g.re, ar?g.ar:g.en); });
+  return t;
+}
+/* apply Easy-Learn simplification to educational text at render time */
+function eduText(text){ return simplify(text); }
+/* build an auto-definitions block for jargon found in a piece of text (Easy mode only) */
+function easyDefsFor(text){
+  if(currentMode()!=="easy" || !text) return "";
+  var ar=(state.lang==="ar"), src=String(text).toLowerCase(), seen={}, rows=[];
+  var terms=[["diversification","التنويع"],["volatility","التقلّب"],["liquidity","السيولة"],["inflation","التضخم"],["asset allocation","توزيع الأصول"],["hedge","التحوّط"],["concentration","التركّز"]];
+  var defs={
+    diversification:["Diversification","Spreading your money across different investments so one loss does not hurt your whole portfolio.","التنويع","توزيع أموالك على استثمارات مختلفة حتى لا تضرّ خسارة واحدة محفظتك كلها."],
+    volatility:["Volatility","How much your investments go up and down.","التقلّب","مقدار صعود وهبوط استثماراتك."],
+    liquidity:["Liquidity","How quickly you can turn an investment into cash.","السيولة","مدى سرعة تحويل الاستثمار إلى نقد."],
+    inflation:["Inflation","When prices slowly rise, so money buys a little less over time.","التضخم","عندما ترتفع الأسعار ببطء فيشتري المال أقل مع الوقت."],
+    "asset allocation":["Asset allocation","How you split your money between different investments.","توزيع الأصول","كيفية تقسيم أموالك بين استثمارات مختلفة."],
+    hedge:["Hedge","An investment that helps protect you against losses.","التحوّط","استثمار يساعد على حمايتك من الخسائر."],
+    concentration:["Concentration","Putting too much of your money in one investment.","التركّز","وضع الكثير من أموالك في استثمار واحد."]
+  };
+  Object.keys(defs).forEach(function(key){
+    if(src.indexOf(key)>=0 && !seen[key]){ seen[key]=1; var d=defs[key];
+      rows.push('<div class="easy-def"><b>'+(ar?d[2]:d[0])+':</b> '+(ar?d[3]:d[1])+'</div>'); }
+  });
+  if(!rows.length) return "";
+  return '<div class="easy-only"><div class="easy-badge">'+(ar?"شرح مبسّط":"Plain language")+'</div><div class="easy-defs">'+rows.join("")+'</div></div>';
 }
 function syncSettingsUI(){
   ["notif","companion","reduceMotion"].forEach(k=>{ const el=$("sw-"+k); if(el) el.classList.toggle("on", !!prefs[k]); });
   document.querySelectorAll("#seg-tsz button").forEach(b=>b.classList.toggle("on", b.getAttribute("data-sz")===(prefs.textSize||"md")));
+  const mv=$("set-mode-val"); if(mv) mv.textContent = modeLabel(currentMode());
 }
 function togglePref(key){
   prefs[key]=!prefs[key]; savePrefs(); applyPrefs(); syncSettingsUI();
@@ -1858,6 +2717,6 @@ scRender();
 syncHub(); syncRewards();
 // restore unlocked tabs from storage
 if(state.unlocked[3]){const t=$("t-crises");t.classList.remove("locked");const l=t.querySelector(".lock");if(l)l.remove();}
-if(state.unlocked[4]){const t=$("t-scen");t.classList.remove("locked");const l=t.querySelector(".lock");if(l)l.remove();}
+if(state.unlocked[4]){const t=$("t-scen");if(t){t.classList.remove("locked");const l=t.querySelector(".lock");if(l)l.remove();}}
 applyPrefs();
 boot();
